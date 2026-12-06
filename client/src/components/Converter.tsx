@@ -5,11 +5,19 @@ baseName,
 bufferToWav,
 decodeAudio,
 detectKind,
-downloadText,
 extOf,
 extractText,
 type FileKind,
 } from "../lib/files";
+import { analyzeDocument } from "../lib/localSummary";
+import { buildDocumentBlob, type GenFormat } from "../lib/docgen";
+
+const DOC_FORMATS: { id: GenFormat; label: string }[] = [
+  { id: "docx", label: "Word (DOCX)" },
+  { id: "pdf", label: "PDF" },
+  { id: "pptx", label: "PowerPoint (PPTX)" },
+  { id: "xlsx", label: "Excel (XLSX)" },
+];
 
 interface Target {
   id: string;
@@ -39,7 +47,13 @@ function targetsFor(kind: FileKind, ext: string): Target[] {
       return all.filter((t) => t.id !== ext);
     }
     case "document": {
-      const list: Target[] = [{ id: "txt", label: "TXT" }];
+      // Full round-trip between Word / PDF / PowerPoint / Excel: the
+      // content is extracted on-device and rebuilt in the target format.
+      const list: Target[] = DOC_FORMATS.filter((f) => f.id !== ext).map((f) => ({
+        id: f.id,
+        label: f.label,
+      }));
+      list.push({ id: "txt", label: "TXT" });
       if (ext === "docx" || ext === "xlsx" || ext === "xls") {
         list.push({ id: "csv", label: "CSV" }, { id: "html", label: "HTML" });
       }
@@ -119,7 +133,7 @@ function rowsToCsv(rows: Record<string, unknown>[]): string {
 }
 
 export function Converter() {
-  const { t } = useApp();
+  const { t, lang } = useApp();
   const [file, setFile] = useState<File | null>(null);
   const [target, setTarget] = useState<string>("");
   const [busy, setBusy] = useState(false);
@@ -148,13 +162,26 @@ export function Converter() {
         const buffer = await decodeAudio(file);
         setResult({ blob: bufferToWav(buffer), name: `${base}.wav` });
       } else if (kind === "document") {
-        if (activeTarget === "csv" && (ext === "xlsx" || ext === "xls")) {
+        if (
+          activeTarget === "docx" ||
+          activeTarget === "pdf" ||
+          activeTarget === "pptx" ||
+          activeTarget === "xlsx"
+        ) {
+          const text = await extractText(file);
+          if (!text.trim()) {
+            setError(t.convert.emptyDoc);
+            return;
+          }
+          const data = analyzeDocument(text, lang, file.name);
+          const blob = await buildDocumentBlob(activeTarget, data, false, lang);
+          setResult({ blob, name: `${base}.${activeTarget}` });
+        } else if (activeTarget === "csv" && (ext === "xlsx" || ext === "xls")) {
           const XLSX = await import("xlsx");
           const wb = XLSX.read(await file.arrayBuffer(), { type: "array" });
           const first = wb.SheetNames[0];
           const sheet = first ? wb.Sheets[first] : undefined;
           const csv = sheet ? XLSX.utils.sheet_to_csv(sheet) : "";
-          downloadText(csv, `${base}.csv`, "text/csv;charset=utf-8");
           setResult({ blob: new Blob([csv], { type: "text/csv" }), name: `${base}.csv` });
         } else if (activeTarget === "json" && (ext === "xlsx" || ext === "xls")) {
           const XLSX = await import("xlsx");
@@ -199,7 +226,7 @@ export function Converter() {
         }
       }
     } catch {
-      setError(t.summarize.extractFailed);
+      setError(t.convert.convertFailed);
     } finally {
       setBusy(false);
     }

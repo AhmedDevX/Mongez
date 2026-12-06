@@ -3,7 +3,7 @@
 // library; PDF by rendering styled HTML through html2canvas into jsPDF so
 // Arabic text is shaped correctly by the browser.
 
-import { downloadBlob, downloadText } from "./files";
+import { saveBlob } from "./files";
 
 export interface DocData {
   title: string;
@@ -12,7 +12,7 @@ export interface DocData {
   sections: { heading: string; bullets: string[] }[];
 }
 
-export type GenFormat = "pptx" | "pdf" | "docx" | "txt" | "md" | "html";
+export type GenFormat = "pptx" | "pdf" | "docx" | "txt" | "md" | "html" | "xlsx";
 
 function esc(s: string): string {
   return s
@@ -357,7 +357,56 @@ async function buildPdf(d: DocData, summaryOnly: boolean, lang: "ar" | "en"): Pr
   }
 }
 
+/* ---------------- XLSX ---------------- */
+
+async function buildXlsx(d: DocData, summaryOnly: boolean, lang: "ar" | "en"): Promise<Blob> {
+  const XLSX = await import("xlsx");
+  const rows: string[][] = [[d.title], []];
+  rows.push([lang === "ar" ? "الملخص" : "Summary"], [d.summary]);
+  if (!summaryOnly) {
+    rows.push([], [lang === "ar" ? "النسخة المظبّطة" : "Tidied version"], [d.cleaned]);
+  }
+  for (const s of d.sections) {
+    rows.push([], [s.heading], ...s.bullets.map((b) => [b]));
+  }
+  const ws = XLSX.utils.aoa_to_sheet(rows);
+  ws["!cols"] = [{ wch: 100 }];
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, lang === "ar" ? "المحتوى" : "Content");
+  const out = XLSX.write(wb, { type: "array", bookType: "xlsx" }) as ArrayBuffer;
+  return new Blob([out], {
+    type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+  });
+}
+
 /* ---------------- Public entry ---------------- */
+
+/** Build a document in the given format and return it as a Blob. */
+export async function buildDocumentBlob(
+  format: GenFormat,
+  d: DocData,
+  summaryOnly: boolean,
+  lang: "ar" | "en",
+): Promise<Blob> {
+  switch (format) {
+    case "txt":
+      return new Blob([summaryOnly ? summaryText(d) : fullText(d)], {
+        type: "text/plain;charset=utf-8",
+      });
+    case "md":
+      return new Blob([toMarkdown(d, summaryOnly)], { type: "text/markdown;charset=utf-8" });
+    case "html":
+      return new Blob([toHtml(d, summaryOnly, lang)], { type: "text/html;charset=utf-8" });
+    case "pptx":
+      return await buildPptx(d, lang);
+    case "docx":
+      return await buildDocx(d, summaryOnly, lang);
+    case "pdf":
+      return await buildPdf(d, summaryOnly, lang);
+    case "xlsx":
+      return await buildXlsx(d, summaryOnly, lang);
+  }
+}
 
 export async function generateDocument(
   format: GenFormat,
@@ -366,30 +415,6 @@ export async function generateDocument(
   lang: "ar" | "en",
   filenameBase: string,
 ): Promise<void> {
-  switch (format) {
-    case "txt":
-      downloadText(summaryOnly ? summaryText(d) : fullText(d), `${filenameBase}.txt`);
-      return;
-    case "md":
-      downloadText(toMarkdown(d, summaryOnly), `${filenameBase}.md`, "text/markdown;charset=utf-8");
-      return;
-    case "html":
-      downloadText(toHtml(d, summaryOnly, lang), `${filenameBase}.html`, "text/html;charset=utf-8");
-      return;
-    case "pptx": {
-      const blob = await buildPptx(d, lang);
-      downloadBlob(blob, `${filenameBase}.pptx`);
-      return;
-    }
-    case "docx": {
-      const blob = await buildDocx(d, summaryOnly, lang);
-      downloadBlob(blob, `${filenameBase}.docx`);
-      return;
-    }
-    case "pdf": {
-      const blob = await buildPdf(d, summaryOnly, lang);
-      downloadBlob(blob, `${filenameBase}.pdf`);
-      return;
-    }
-  }
+  const blob = await buildDocumentBlob(format, d, summaryOnly, lang);
+  await saveBlob(blob, `${filenameBase}.${format}`);
 }

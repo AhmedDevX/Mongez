@@ -2,6 +2,7 @@ import {
 createContext,
 useContext,
 useEffect,
+useMemo,
 useRef,
 useState,
 type ReactNode,
@@ -14,7 +15,7 @@ import {
   type Lang,
   type ThemeName,
 } from "../lib/i18n";
-import { formatBytes } from "../lib/files";
+import { formatBytes, saveBlob } from "../lib/files";
 
 export interface AppState {
   lang: Lang;
@@ -151,9 +152,14 @@ export function ResultCard({
   note?: string;
 }) {
   const { t } = useApp();
-  const url = useObjectUrl(
-    blob instanceof File ? blob : new File([blob], filename),
+  // Memoize the File wrapper: creating a new File on every render would
+  // revoke and recreate the object URL each time, which leaves media
+  // players stuck at 0:00 (the src keeps changing under them).
+  const file = useMemo(
+    () => (blob instanceof File ? blob : new File([blob], filename)),
+    [blob, filename],
   );
+  const url = useObjectUrl(file);
   return (
     <div className="surface-card p-4">
       <p className="font-heading text-lg font-bold">{title}</p>
@@ -166,19 +172,21 @@ export function ResultCard({
         </p>
       ) : null}
       <div className="mt-3 flex flex-wrap items-center gap-3">
-        <a
-          href={url ?? "#"}
-          download={filename}
-          className="btn-accent inline-block"
+        <button
+          type="button"
+          className="btn-accent"
+          onClick={() => {
+            void saveBlob(blob, filename);
+          }}
           aria-label={`${t.common.download} ${filename}`}
         >
           {t.common.download}
-        </a>
+        </button>
         {blob.type.startsWith("audio/") && url ? (
-          <audio controls src={url} className="max-w-full flex-1" aria-label={title} />
+          <audio controls preload="metadata" src={url} className="max-w-full flex-1" aria-label={title} />
         ) : null}
         {blob.type.startsWith("video/") && url ? (
-          <video controls src={url} className="w-full rounded-xl" aria-label={title} />
+          <video controls preload="metadata" src={url} className="w-full rounded-xl" aria-label={title} />
         ) : null}
       </div>
     </div>

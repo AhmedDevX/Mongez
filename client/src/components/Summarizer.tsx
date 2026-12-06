@@ -1,14 +1,14 @@
 import { useState } from "react";
-import { useMutation } from "@tanstack/react-query";
 import { FileText, Sparkles } from "lucide-react";
-import { api, type ApiResponse } from "../api";
 import { FilePicker, ErrorNote, useApp } from "./ui";
 import { baseName, extractText } from "../lib/files";
-import { generateDocument, type GenFormat } from "../lib/docgen";
+import { generateDocument, type DocData } from "../lib/docgen";
+import { analyzeDocument } from "../lib/localSummary";
 
-type SummaryResult = ApiResponse<typeof api, "summarizeText">;
+type SummaryResult = DocData;
 
-const FORMATS: GenFormat[] = ["pptx", "pdf", "docx", "txt", "md", "html"];
+type SummaryFormat = "pptx" | "pdf" | "docx" | "txt" | "md" | "html";
+const FORMATS: SummaryFormat[] = ["pptx", "pdf", "docx", "txt", "md", "html"];
 
 export function Summarizer() {
   const { t, lang } = useApp();
@@ -16,16 +16,10 @@ export function Summarizer() {
   const [pasted, setPasted] = useState("");
   const [extracted, setExtracted] = useState("");
   const [extracting, setExtracting] = useState(false);
+  const [working, setWorking] = useState(false);
   const [error, setError] = useState("");
   const [result, setResult] = useState<SummaryResult | null>(null);
   const [genBusy, setGenBusy] = useState("");
-
-  const summarize = useMutation({
-    mutationFn: async (args: { text: string; sourceName?: string }) =>
-      await api.summarizeText({ text: args.text, lang, sourceName: args.sourceName }),
-    onSuccess: (data) => setResult(data),
-    onError: () => setError(t.common.error),
-  });
 
   const onFile = async (f: File | null) => {
     setFile(f);
@@ -48,19 +42,28 @@ export function Summarizer() {
   const text = extracted || pasted;
   const charCount = text.length;
 
+  // Everything runs on the device: the text is already extracted locally,
+  // and the summary / tidy-up / outline are built locally too — no server.
   const runSummarize = () => {
     setError("");
     if (!text.trim()) {
       setError(t.summarize.needText);
       return;
     }
-    summarize.mutate({
-      text: text.slice(0, 60000),
-      sourceName: file?.name,
-    });
+    setWorking(true);
+    // Let the "working" state paint before the (synchronous) analysis.
+    setTimeout(() => {
+      try {
+        setResult(analyzeDocument(text.slice(0, 60000), lang, file?.name));
+      } catch {
+        setError(t.summarize.localFailed);
+      } finally {
+        setWorking(false);
+      }
+    }, 30);
   };
 
-  const gen = async (format: GenFormat, summaryOnly: boolean) => {
+  const gen = async (format: SummaryFormat, summaryOnly: boolean) => {
     if (!result) return;
     const key = `${format}-${summaryOnly ? "s" : "f"}`;
     setGenBusy(key);
@@ -80,7 +83,7 @@ export function Summarizer() {
         `${base}-${summaryOnly ? "summary" : "full"}`,
       );
     } catch {
-      setError(t.common.error);
+      setError(t.summarize.genFailed);
     } finally {
       setGenBusy("");
     }
@@ -116,10 +119,10 @@ export function Summarizer() {
         type="button"
         className="btn-accent flex items-center justify-center gap-2"
         onClick={runSummarize}
-        disabled={summarize.isPending || extracting}
+        disabled={working || extracting}
       >
         <Sparkles size={18} />
-        {summarize.isPending ? t.summarize.working : t.summarize.summarizeBtn}
+        {working ? t.summarize.working : t.summarize.summarizeBtn}
       </button>
       <ErrorNote>{error}</ErrorNote>
 

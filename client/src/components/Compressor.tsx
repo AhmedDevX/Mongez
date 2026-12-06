@@ -18,8 +18,19 @@ export function Compressor() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [result, setResult] = useState<Blob | null>(null);
+  const [progress, setProgress] = useState(0);
+  const progressRef = useRef(0);
   const recorderRef = useRef<MediaRecorder | null>(null);
   const url = useObjectUrl(file);
+
+  const reportProgress = (video: HTMLVideoElement) => {
+    if (!video.duration || !Number.isFinite(video.duration)) return;
+    const pct = Math.min(100, Math.max(0, Math.round((video.currentTime / video.duration) * 100)));
+    if (pct !== progressRef.current) {
+      progressRef.current = pct;
+      setProgress(pct);
+    }
+  };
 
   const stop = () => {
     recorderRef.current?.stop();
@@ -30,6 +41,8 @@ export function Compressor() {
     setBusy(true);
     setError("");
     setResult(null);
+    progressRef.current = 0;
+    setProgress(0);
     try {
       const video = document.createElement("video");
       video.src = url;
@@ -82,6 +95,7 @@ export function Compressor() {
       let raf = 0;
       const draw = () => {
         ctx.drawImage(video, 0, 0, w, h);
+        reportProgress(video);
         if (!video.ended) raf = requestAnimationFrame(draw);
       };
       video.onended = () => {
@@ -93,9 +107,11 @@ export function Compressor() {
       draw();
       await finished;
       cancelAnimationFrame(raf);
+      progressRef.current = 100;
+      setProgress(100);
       setResult(new Blob(chunks, { type: mime ?? "video/webm" }));
     } catch {
-      setError(t.common.error);
+      setError(t.compress.failed);
     } finally {
       setBusy(false);
       recorderRef.current = null;
@@ -112,6 +128,8 @@ export function Compressor() {
           setFile(f);
           setResult(null);
           setError("");
+          progressRef.current = 0;
+          setProgress(0);
         }}
       />
       {url ? <video controls src={url} className="w-full rounded-2xl" aria-label={t.compress.pick} /> : null}
@@ -164,10 +182,44 @@ export function Compressor() {
         </button>
       )}
       {busy ? <p style={{ color: "var(--dim)" }}>{t.compress.working}</p> : null}
+      {busy || result ? (
+        <div>
+          <div className="mb-1.5 flex items-center justify-between text-sm font-bold">
+            <span>{result && !busy ? t.compress.doneTitle : t.compress.progress}</span>
+            <span aria-live="polite">{progress}%</span>
+          </div>
+          <div
+            className="h-3 w-full overflow-hidden rounded-full"
+            style={{ background: "var(--surface-2)", border: "1px solid var(--border)" }}
+            role="progressbar"
+            aria-label={t.compress.progress}
+            aria-valuenow={progress}
+            aria-valuemin={0}
+            aria-valuemax={100}
+          >
+            <div
+              className="h-full rounded-full"
+              style={{
+                width: `${progress}%`,
+                background: "var(--accent)",
+                transition: "width 0.2s linear",
+              }}
+            />
+          </div>
+          {result && file ? (
+            <p className="mt-2 text-sm font-semibold" style={{ color: "var(--dim)" }}>
+              {t.common.before}: {formatBytes(file.size)} · {t.common.after}: {formatBytes(result.size)}
+              {result.size < file.size
+                ? ` · −${Math.round((1 - result.size / file.size) * 100)}%`
+                : ""}
+            </p>
+          ) : null}
+        </div>
+      ) : null}
       <ErrorNote>{error}</ErrorNote>
       {result && file ? (
         <ResultCard
-          title={`${t.common.before}: ${formatBytes(file.size)} ← ${t.common.after}: ${formatBytes(result.size)}`}
+          title={t.compress.doneTitle}
           blob={result}
           filename={`${baseName(file.name)}-compressed.webm`}
           note={t.compress.doneNote}

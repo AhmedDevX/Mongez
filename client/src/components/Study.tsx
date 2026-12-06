@@ -1,16 +1,62 @@
-import { useMemo, useState, type FormEvent } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { Check, Plus, Trash2 } from "lucide-react";
-import { api, type ApiResponse } from "../api";
-import { actionFields } from "@hatch/space-sdk/fields" with { type: "macro" };
-import type { Actions } from "../../../server/src/actions";
 import { ErrorNote, useApp } from "./ui";
 
-const FIELDS = actionFields<typeof Actions>();
+// The study organizer lives entirely on the device (localStorage), so it
+// works the same in the browser and in the standalone APK with no server.
 
-type StudyData = ApiResponse<typeof api, "listStudy">;
-type Task = StudyData["tasks"][number];
-type TaskKind = Task["kind"];
+type TaskKind = "assignment" | "quiz" | "project" | "exam" | "other";
+
+interface Subject {
+  id: number;
+  name: string;
+  color: string;
+}
+
+interface TaskItem {
+  id: number;
+  subjectId: number | null;
+  title: string;
+  kind: TaskKind;
+  dueDate: string;
+  dueTime: string | null;
+  notes: string | null;
+  done: boolean;
+}
+
+interface Grade {
+  id: number;
+  subjectId: number;
+  label: string;
+  score: number;
+  maxScore: number;
+}
+
+interface StudyStore {
+  subjects: Subject[];
+  tasks: TaskItem[];
+  grades: Grade[];
+  nextId: number;
+}
+
+const STORE_KEY = "mongez-study-v1";
+const EMPTY_STORE: StudyStore = { subjects: [], tasks: [], grades: [], nextId: 1 };
+
+function loadStore(): StudyStore {
+  try {
+    const raw = window.localStorage.getItem(STORE_KEY);
+    if (!raw) return EMPTY_STORE;
+    const parsed = JSON.parse(raw) as Partial<StudyStore>;
+    return {
+      subjects: Array.isArray(parsed.subjects) ? parsed.subjects : [],
+      tasks: Array.isArray(parsed.tasks) ? parsed.tasks : [],
+      grades: Array.isArray(parsed.grades) ? parsed.grades : [],
+      nextId: typeof parsed.nextId === "number" && parsed.nextId > 0 ? parsed.nextId : 1,
+    };
+  } catch {
+    return EMPTY_STORE;
+  }
+}
 
 const SUBJECT_COLORS = ["#0f766e", "#f0562f", "#e9a13b", "#2563eb", "#9333ea", "#db2777", "#059669", "#64748b"];
 const KINDS: TaskKind[] = ["assignment", "quiz", "project", "exam", "other"];
@@ -32,8 +78,15 @@ function daysUntil(dateStr: string): number {
 
 export function Study() {
   const { t, lang } = useApp();
-  const queryClient = useQueryClient();
-  const study = useQuery({ queryKey: ["study"], queryFn: () => api.listStudy({}) });
+  const [store, setStore] = useState<StudyStore>(loadStore);
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(STORE_KEY, JSON.stringify(store));
+    } catch {
+      /* storage unavailable — data stays in memory for this session */
+    }
+  }, [store]);
 
   const [subjectName, setSubjectName] = useState("");
   const [subjectColor, setSubjectColor] = useState(SUBJECT_COLORS[0] ?? "#0f766e");
@@ -53,79 +106,16 @@ export function Study() {
   const [gradeMax, setGradeMax] = useState("");
   const [gradeError, setGradeError] = useState("");
 
-  const invalidate = () => queryClient.invalidateQueries({ queryKey: ["study"] });
-
-  const addSubject = useMutation({
-    mutationFn: async () => await api.addSubject({ name: subjectName.trim(), color: subjectColor }),
-    onSuccess: () => {
-      setSubjectName("");
-      invalidate();
-    },
-    onError: () => setSubjectError(t.common.error),
-  });
-  const deleteSubject = useMutation({
-    mutationFn: async (id: number) => await api.deleteSubject({ id }),
-    onSuccess: invalidate,
-    onError: () => setSubjectError(t.common.error),
-  });
-  const addTask = useMutation({
-    mutationFn: async () =>
-      await api.addTask({
-        subjectId: taskSubject ? parseInt(taskSubject, 10) : null,
-        title: taskTitle.trim(),
-        kind: taskKind,
-        dueDate: taskDate,
-        dueTime: taskTime || null,
-        notes: taskNotes.trim() || null,
-      }),
-    onSuccess: () => {
-      setTaskTitle("");
-      setTaskNotes("");
-      setTaskTime("");
-      invalidate();
-    },
-    onError: () => setTaskError(t.common.error),
-  });
-  const setDone = useMutation({
-    mutationFn: async (args: { id: number; done: boolean }) => await api.setTaskDone(args),
-    onSuccess: invalidate,
-  });
-  const deleteTask = useMutation({
-    mutationFn: async (id: number) => await api.deleteTask({ id }),
-    onSuccess: invalidate,
-  });
-  const addGrade = useMutation({
-    mutationFn: async () =>
-      await api.addGrade({
-        subjectId: parseInt(gradeSubject, 10),
-        label: gradeLabel.trim(),
-        score: parseFloat(gradeScore),
-        maxScore: parseFloat(gradeMax),
-      }),
-    onSuccess: () => {
-      setGradeLabel("");
-      setGradeScore("");
-      setGradeMax("");
-      invalidate();
-    },
-    onError: () => setGradeError(t.common.error),
-  });
-  const deleteGrade = useMutation({
-    mutationFn: async (id: number) => await api.deleteGrade({ id }),
-    onSuccess: invalidate,
-  });
-
-  const subjects = study.data?.subjects ?? [];
+  const subjects = store.subjects;
   const tasks = useMemo(() => {
-    const rows = study.data?.tasks ?? [];
-    return [...rows].sort((a, b) => {
+    return [...store.tasks].sort((a, b) => {
       if (a.done !== b.done) return a.done ? 1 : -1;
-      return a.dueDate.localeCompare(b.dueDate);
+      return a.dueDate.localeCompare(b.dueDate) || a.id - b.id;
     });
-  }, [study.data]);
-  const grades = study.data?.grades ?? [];
+  }, [store.tasks]);
+  const grades = store.grades;
   const subjectById = useMemo(() => {
-    const map = new Map<number, StudyData["subjects"][number]>();
+    const map = new Map<number, Subject>();
     for (const s of subjects) map.set(s.id, s);
     return map;
   }, [subjects]);
@@ -137,8 +127,23 @@ export function Study() {
       return;
     }
     setSubjectError("");
-    addSubject.mutate();
+    setStore((s) => ({
+      ...s,
+      subjects: [...s.subjects, { id: s.nextId, name: subjectName.trim(), color: subjectColor }],
+      nextId: s.nextId + 1,
+    }));
+    setSubjectName("");
   };
+
+  const deleteSubject = (id: number) => {
+    setStore((s) => ({
+      ...s,
+      subjects: s.subjects.filter((x) => x.id !== id),
+      tasks: s.tasks.filter((x) => x.subjectId !== id),
+      grades: s.grades.filter((x) => x.subjectId !== id),
+    }));
+  };
+
   const submitTask = (e: FormEvent) => {
     e.preventDefault();
     if (!taskTitle.trim()) {
@@ -150,23 +155,76 @@ export function Study() {
       return;
     }
     setTaskError("");
-    addTask.mutate();
+    setStore((s) => ({
+      ...s,
+      tasks: [
+        ...s.tasks,
+        {
+          id: s.nextId,
+          subjectId: taskSubject ? parseInt(taskSubject, 10) : null,
+          title: taskTitle.trim(),
+          kind: taskKind,
+          dueDate: taskDate,
+          dueTime: taskTime || null,
+          notes: taskNotes.trim() || null,
+          done: false,
+        },
+      ],
+      nextId: s.nextId + 1,
+    }));
+    setTaskTitle("");
+    setTaskNotes("");
+    setTaskTime("");
   };
+
+  const toggleDone = (task: TaskItem) => {
+    setStore((s) => ({
+      ...s,
+      tasks: s.tasks.map((x) => (x.id === task.id ? { ...x, done: !x.done } : x)),
+    }));
+  };
+
+  const deleteTask = (id: number) => {
+    setStore((s) => ({ ...s, tasks: s.tasks.filter((x) => x.id !== id) }));
+  };
+
   const submitGrade = (e: FormEvent) => {
     e.preventDefault();
     if (!gradeSubject) {
       setGradeError(t.study.pickSubjectFirst);
       return;
     }
-    if (!gradeLabel.trim() || gradeScore === "" || gradeMax === "") {
+    const score = parseFloat(gradeScore);
+    const maxScore = parseFloat(gradeMax);
+    if (!gradeLabel.trim() || gradeScore === "" || gradeMax === "" || !(maxScore > 0) || Number.isNaN(score)) {
       setGradeError(t.study.gradeLabel);
       return;
     }
     setGradeError("");
-    addGrade.mutate();
+    setStore((s) => ({
+      ...s,
+      grades: [
+        ...s.grades,
+        {
+          id: s.nextId,
+          subjectId: parseInt(gradeSubject, 10),
+          label: gradeLabel.trim(),
+          score,
+          maxScore,
+        },
+      ],
+      nextId: s.nextId + 1,
+    }));
+    setGradeLabel("");
+    setGradeScore("");
+    setGradeMax("");
   };
 
-  const dueLabel = (task: Task): { text: string; urgent: boolean } => {
+  const deleteGrade = (id: number) => {
+    setStore((s) => ({ ...s, grades: s.grades.filter((x) => x.id !== id) }));
+  };
+
+  const dueLabel = (task: TaskItem): { text: string; urgent: boolean } => {
     const diff = daysUntil(task.dueDate);
     if (task.done) return { text: t.study.done, urgent: false };
     if (diff < 0) return { text: `${t.study.overdue} · ${task.dueDate}`, urgent: true };
@@ -179,6 +237,9 @@ export function Study() {
 
   return (
     <div className="flex flex-col gap-5">
+      <p className="text-sm font-semibold" style={{ color: "var(--dim)" }}>
+        {t.study.localNote}
+      </p>
       {/* Subjects */}
       <section className="surface-card p-4">
         <h3 className="font-heading text-lg font-extrabold">{t.study.subjects}</h3>
@@ -200,7 +261,7 @@ export function Study() {
                   type="button"
                   aria-label={`${t.common.remove} ${s.name}`}
                   title={t.study.deleteSubjectConfirm}
-                  onClick={() => deleteSubject.mutate(s.id)}
+                  onClick={() => deleteSubject(s.id)}
                   className="flex h-7 w-7 items-center justify-center rounded-full"
                   style={{ color: "var(--accent-2)" }}
                 >
@@ -212,12 +273,13 @@ export function Study() {
         )}
         <form onSubmit={submitSubject} className="mt-3 flex flex-wrap items-center gap-2">
           <input
-            {...FIELDS.addSubject.name}
             className="field min-w-40 flex-1"
             placeholder={t.study.subjectName}
             value={subjectName}
             onChange={(e) => setSubjectName(e.target.value)}
             aria-label={t.study.subjectName}
+            maxLength={80}
+            required
           />
           <div className="flex gap-1.5" role="radiogroup" aria-label={t.theme}>
             {SUBJECT_COLORS.map((c) => (
@@ -237,7 +299,7 @@ export function Study() {
               />
             ))}
           </div>
-          <button type="submit" className="btn-accent flex items-center gap-1" disabled={addSubject.isPending}>
+          <button type="submit" className="btn-accent flex items-center gap-1">
             <Plus size={17} />
             {t.study.addSubject}
           </button>
@@ -267,7 +329,7 @@ export function Study() {
                     type="button"
                     aria-label={`${t.study.done}: ${task.title}`}
                     aria-pressed={task.done}
-                    onClick={() => setDone.mutate({ id: task.id, done: !task.done })}
+                    onClick={() => toggleDone(task)}
                     className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full"
                     style={{
                       background: task.done ? "var(--accent)" : "var(--surface)",
@@ -304,7 +366,7 @@ export function Study() {
                   <button
                     type="button"
                     aria-label={`${t.common.remove} ${task.title}`}
-                    onClick={() => deleteTask.mutate(task.id)}
+                    onClick={() => deleteTask(task.id)}
                     className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full"
                     style={{ color: "var(--accent-2)" }}
                   >
@@ -317,12 +379,13 @@ export function Study() {
         )}
         <form onSubmit={submitTask} className="mt-4 grid grid-cols-2 gap-2">
           <input
-            {...FIELDS.addTask.title}
             className="field col-span-2"
             placeholder={t.study.taskTitle}
             value={taskTitle}
             onChange={(e) => setTaskTitle(e.target.value)}
             aria-label={t.study.taskTitle}
+            maxLength={160}
+            required
           />
           <select
             className="field"
@@ -364,14 +427,14 @@ export function Study() {
             aria-label={t.study.dueTime}
           />
           <input
-            {...FIELDS.addTask.notes}
             className="field col-span-2"
             placeholder={t.study.notes}
             value={taskNotes}
             onChange={(e) => setTaskNotes(e.target.value)}
             aria-label={t.study.notes}
+            maxLength={500}
           />
-          <button type="submit" className="btn-accent col-span-2 flex items-center justify-center gap-1" disabled={addTask.isPending}>
+          <button type="submit" className="btn-accent col-span-2 flex items-center justify-center gap-1">
             <Plus size={17} />
             {t.study.addTask}
           </button>
@@ -416,7 +479,7 @@ export function Study() {
                       <button
                         type="button"
                         aria-label={`${t.common.remove} ${g.label}`}
-                        onClick={() => deleteGrade.mutate(g.id)}
+                        onClick={() => deleteGrade(g.id)}
                         className="flex h-8 w-8 items-center justify-center rounded-full"
                         style={{ color: "var(--accent-2)" }}
                       >
@@ -444,34 +507,38 @@ export function Study() {
             ))}
           </select>
           <input
-            {...FIELDS.addGrade.label}
             className="field col-span-2"
             placeholder={t.study.gradeLabel}
             value={gradeLabel}
             onChange={(e) => setGradeLabel(e.target.value)}
             aria-label={t.study.gradeLabel}
+            maxLength={120}
+            required
           />
           <input
-            {...FIELDS.addGrade.score}
             type="number"
             inputMode="decimal"
+            min={0}
             className="field"
             placeholder={t.study.score}
             value={gradeScore}
             onChange={(e) => setGradeScore(e.target.value)}
             aria-label={t.study.score}
+            required
           />
           <input
-            {...FIELDS.addGrade.maxScore}
             type="number"
             inputMode="decimal"
+            min={0}
+            step="any"
             className="field"
             placeholder={t.study.maxScore}
             value={gradeMax}
             onChange={(e) => setGradeMax(e.target.value)}
             aria-label={t.study.maxScore}
+            required
           />
-          <button type="submit" className="btn-accent col-span-2 flex items-center justify-center gap-1" disabled={addGrade.isPending}>
+          <button type="submit" className="btn-accent col-span-2 flex items-center justify-center gap-1">
             <Plus size={17} />
             {t.study.addGrade}
           </button>

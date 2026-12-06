@@ -24,11 +24,46 @@ export function downloadBlob(blob: Blob, filename: string) {
   document.body.appendChild(a);
   a.click();
   a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 4000);
+  // Revoke late: a WebView may only start reading the blob well after the
+  // click, and revoking early kills both downloads and media playback.
+  setTimeout(() => URL.revokeObjectURL(url), 120_000);
+}
+
+function blobToBase64(blob: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const res = typeof reader.result === "string" ? reader.result : "";
+      const comma = res.indexOf(",");
+      resolve(comma >= 0 ? res.slice(comma + 1) : res);
+    };
+    reader.onerror = () => reject(reader.error ?? new Error("blob read failed"));
+    reader.readAsDataURL(blob);
+  });
+}
+
+interface AndroidBridge {
+  saveFile?: (base64Data: string, filename: string) => void;
+}
+
+/**
+ * Save a blob to the device. Inside the standalone Android app the WebView
+ * exposes a native bridge (window.Android.saveFile) — blob-anchor downloads
+ * don't work there, so hand the file over as base64. In a regular browser,
+ * fall back to the anchor + object URL download.
+ */
+export async function saveBlob(blob: Blob, filename: string): Promise<void> {
+  const bridge = (window as unknown as { Android?: AndroidBridge }).Android;
+  if (bridge && typeof bridge.saveFile === "function") {
+    const base64 = await blobToBase64(blob);
+    bridge.saveFile(base64, filename);
+    return;
+  }
+  downloadBlob(blob, filename);
 }
 
 export function downloadText(text: string, filename: string, mime = "text/plain;charset=utf-8") {
-  downloadBlob(new Blob([text], { type: mime }), filename);
+  void saveBlob(new Blob([text], { type: mime }), filename);
 }
 
 export function formatBytes(n: number): string {

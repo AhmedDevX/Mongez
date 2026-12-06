@@ -6,13 +6,15 @@ Clapperboard,
 FileAudio,
 FileSearch,
 Gauge,
+Info,
 Languages,
 Palette,
 RefreshCw,
 Scissors,
+Settings as SettingsIcon,
 } from "lucide-react";
 import { SafeAreaTopScrim } from "@hatch/space-sdk/client";
-import { AppCtx, useStoredState } from "./components/ui";
+import { AppCtx, useApp, useStoredState } from "./components/ui";
 import { AppIcon } from "./components/AppIcon";
 import {
   ICON_STYLES,
@@ -56,7 +58,7 @@ const TOOL_ORDER: ToolId[] = ["lyrics", "summarize", "convert", "compress", "sep
 
 // First run only: follow the device language — an Arabic phone gets the
 // Arabic interface (and the name منجز), any other language gets English
-// (and the name Mongez). A language the user picks with the toggle is saved
+// (and the name Mongez). A language the user picks in Settings is saved
 // and always wins over this detection.
 function detectDeviceLang(): Lang {
   try {
@@ -67,6 +69,139 @@ function detectDeviceLang(): Lang {
   }
 }
 
+function SettingsPage() {
+  const { t, lang, setLang, theme, setTheme, iconStyle, setIconStyle } = useApp();
+  const iconStyleName = (s: IconStyle) =>
+    s === "original" ? t.iconOriginal : t.themeNames[s];
+
+  return (
+    <div className="flex flex-col gap-4">
+      {/* Language */}
+      <section className="surface-card p-4">
+        <h2 className="font-heading flex items-center gap-2 text-lg font-extrabold">
+          <Languages size={20} style={{ color: "var(--accent)" }} />
+          {t.languageName}
+        </h2>
+        <div className="mt-3 flex gap-2">
+          <button
+            type="button"
+            className="chip flex-1"
+            data-active={lang === "ar"}
+            onClick={() => setLang("ar")}
+            aria-label="العربية"
+            aria-pressed={lang === "ar"}
+          >
+            العربية
+          </button>
+          <button
+            type="button"
+            className="chip flex-1"
+            data-active={lang === "en"}
+            onClick={() => setLang("en")}
+            aria-label="English"
+            aria-pressed={lang === "en"}
+          >
+            English
+          </button>
+        </div>
+      </section>
+
+      {/* Theme */}
+      <section className="surface-card p-4">
+        <h2 className="font-heading flex items-center gap-2 text-lg font-extrabold">
+          <Palette size={20} style={{ color: "var(--accent)" }} />
+          {t.theme}
+        </h2>
+        <div className="mt-3 grid grid-cols-3 gap-2">
+          {THEMES.map((th) => (
+            <button
+              key={th.id}
+              type="button"
+              className="flex flex-col items-center gap-2 rounded-xl px-2 py-3 font-semibold"
+              style={theme === th.id ? { background: "var(--surface-2)" } : undefined}
+              onClick={() => setTheme(th.id)}
+              aria-label={`${t.theme}: ${t.themeNames[th.id]}`}
+              aria-pressed={theme === th.id}
+            >
+              <span
+                className="h-8 w-8 rounded-full border"
+                style={{ background: th.swatch, borderColor: "var(--border)" }}
+              />
+              {t.themeNames[th.id]}
+            </button>
+          ))}
+        </div>
+      </section>
+
+      {/* Icon color */}
+      <section className="surface-card p-4">
+        <h2 className="font-heading flex items-center gap-2 text-lg font-extrabold">
+          <AppIcon variant={iconStyle} size={22} />
+          {t.iconColor}
+        </h2>
+        <div className="mt-3 grid grid-cols-4 gap-2">
+          {ICON_STYLES.map((s) => (
+            <button
+              key={s}
+              type="button"
+              className="flex flex-col items-center gap-1.5 rounded-xl px-1 py-2.5"
+              style={iconStyle === s ? { background: "var(--surface-2)" } : undefined}
+              onClick={() => setIconStyle(s)}
+              aria-label={`${t.iconColor}: ${iconStyleName(s)}`}
+              aria-pressed={iconStyle === s}
+            >
+              <AppIcon variant={s} size={42} />
+              <span className="text-xs font-semibold leading-tight">{iconStyleName(s)}</span>
+            </button>
+          ))}
+        </div>
+      </section>
+
+      {/* About */}
+      <section className="surface-card p-4">
+        <h2 className="font-heading flex items-center gap-2 text-lg font-extrabold">
+          <Info size={20} style={{ color: "var(--accent)" }} />
+          {t.about}
+        </h2>
+        <div className="mt-3 flex items-center gap-3">
+          <AppIcon variant={iconStyle} size={52} />
+          <div>
+            <p className="font-heading text-lg font-black leading-tight">{t.appName}</p>
+            <p className="text-sm" style={{ color: "var(--dim)" }}>
+              {t.appTagline}
+            </p>
+          </div>
+        </div>
+        <p className="mt-3 leading-7">{t.aboutText}</p>
+        <p className="mt-2 text-sm font-semibold" style={{ color: "var(--accent)" }}>
+          {t.onDevice}
+        </p>
+        <ul className="mt-3 flex flex-col gap-2.5">
+          {TOOL_ORDER.map((id) => {
+            const Icon = TOOL_ICONS[id];
+            return (
+              <li key={id} className="flex items-start gap-3">
+                <span
+                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl"
+                  style={{ background: "var(--accent)", color: "var(--on-accent)" }}
+                >
+                  <Icon size={18} />
+                </span>
+                <span>
+                  <span className="block font-bold">{t.tools[id].title}</span>
+                  <span className="block text-sm leading-6" style={{ color: "var(--dim)" }}>
+                    {t.tools[id].desc}
+                  </span>
+                </span>
+              </li>
+            );
+          })}
+        </ul>
+      </section>
+    </div>
+  );
+}
+
 export function App() {
   const [lang, setLang] = useStoredState<Lang>("multi-tool-lang", detectDeviceLang());
   const [theme, setTheme] = useStoredState<ThemeName>("multi-tool-theme", "light");
@@ -75,8 +210,7 @@ export function App() {
     "original",
   );
   const [tool, setTool] = useState<ToolId | null>(null);
-  const [themeOpen, setThemeOpen] = useState(false);
-  const [iconOpen, setIconOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
 
   const t = STRINGS[lang];
   const rtl = lang === "ar";
@@ -91,16 +225,14 @@ export function App() {
     [lang, theme, iconStyle, t, rtl],
   );
 
-  const iconStyleName = (s: IconStyle) =>
-    s === "original" ? t.iconOriginal : t.themeNames[s];
-
   const ActiveTool = tool ? TOOL_COMPONENTS[tool] : null;
+  const showBack = Boolean(tool || settingsOpen);
 
   return (
     <AppCtx.Provider value={state}>
       <div className="app-shell" data-theme={theme} dir={rtl ? "rtl" : "ltr"} lang={lang}>
         <SafeAreaTopScrim backgroundColor="transparent" />
-        <header className="mx-auto flex w-full max-w-3xl flex-wrap items-center justify-between gap-x-2 gap-y-3 px-4 pt-4">
+        <header className="mx-auto flex w-full max-w-3xl items-center justify-between gap-3 px-4 pt-4">
           <div className="flex min-w-0 items-center gap-3">
             <AppIcon variant={iconStyle} size={46} />
             <div className="min-w-0">
@@ -110,117 +242,46 @@ export function App() {
               </p>
             </div>
           </div>
-          <div className="flex shrink-0 items-center gap-2">
-            <button
-              type="button"
-              className="chip flex items-center gap-1.5"
-              onClick={() => setLang(lang === "ar" ? "en" : "ar")}
-              aria-label={t.language}
-            >
-              <Languages size={16} />
-              {t.language}
-            </button>
-            <div className="relative">
-              <button
-                type="button"
-                className="chip flex items-center gap-1.5"
-                onClick={() => {
-                  setIconOpen((o) => !o);
-                  setThemeOpen(false);
-                }}
-                aria-label={t.iconColor}
-                aria-expanded={iconOpen}
-              >
-                <AppIcon variant={iconStyle} size={18} />
-                {t.iconColor}
-              </button>
-              {iconOpen ? (
-                <div className="surface-card absolute end-0 top-full z-20 mt-2 w-60 p-2">
-                  <div className="grid grid-cols-4 gap-1.5">
-                    {ICON_STYLES.map((s) => (
-                      <button
-                        key={s}
-                        type="button"
-                        className="flex flex-col items-center gap-1 rounded-xl px-1 py-2"
-                        style={
-                          iconStyle === s
-                            ? { background: "var(--surface-2)" }
-                            : undefined
-                        }
-                        onClick={() => {
-                          setIconStyle(s);
-                          setIconOpen(false);
-                        }}
-                        aria-label={`${t.iconColor}: ${iconStyleName(s)}`}
-                        aria-pressed={iconStyle === s}
-                      >
-                        <AppIcon variant={s} size={38} />
-                        <span className="text-xs font-semibold leading-tight">
-                          {iconStyleName(s)}
-                        </span>
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              ) : null}
-            </div>
-            <div className="relative">
-              <button
-                type="button"
-                className="chip flex items-center gap-1.5"
-                onClick={() => {
-                  setThemeOpen((o) => !o);
-                  setIconOpen(false);
-                }}
-                aria-label={t.theme}
-                aria-expanded={themeOpen}
-              >
-                <Palette size={16} />
-                {t.themeNames[theme]}
-              </button>
-              {themeOpen ? (
-                <div className="surface-card absolute end-0 top-full z-20 mt-2 w-44 p-2">
-                  {THEMES.map((th) => (
-                    <button
-                      key={th.id}
-                      type="button"
-                      className="flex w-full items-center gap-2 rounded-xl px-2.5 py-2 text-start font-semibold"
-                      style={theme === th.id ? { background: "var(--surface-2)" } : undefined}
-                      onClick={() => {
-                        setTheme(th.id);
-                        setThemeOpen(false);
-                      }}
-                      aria-label={`${t.theme}: ${t.themeNames[th.id]}`}
-                      aria-pressed={theme === th.id}
-                    >
-                      <span
-                        className="h-5 w-5 shrink-0 rounded-full border"
-                        style={{ background: th.swatch, borderColor: "var(--border)" }}
-                      />
-                      {t.themeNames[th.id]}
-                    </button>
-                  ))}
-                </div>
-              ) : null}
-            </div>
-          </div>
+          <button
+            type="button"
+            className="chip flex shrink-0 items-center gap-1.5"
+            onClick={() => {
+              setSettingsOpen(true);
+              setTool(null);
+            }}
+            aria-label={t.settings}
+          >
+            <SettingsIcon size={17} />
+            {t.settings}
+          </button>
         </header>
 
         <main className="mx-auto w-full max-w-3xl px-4 pb-10 pt-4">
-          {tool && ActiveTool ? (
+          {showBack ? (
+            <button
+              type="button"
+              className="chip mb-4 flex items-center gap-1.5"
+              onClick={() => {
+                setTool(null);
+                setSettingsOpen(false);
+              }}
+              aria-label={t.back}
+            >
+              <ArrowRight
+                size={16}
+                style={{ transform: rtl ? "none" : "rotate(180deg)" }}
+              />
+              {t.back}
+            </button>
+          ) : null}
+
+          {settingsOpen ? (
             <div>
-              <button
-                type="button"
-                className="chip mb-4 flex items-center gap-1.5"
-                onClick={() => setTool(null)}
-                aria-label={t.back}
-              >
-                <ArrowRight
-                  size={16}
-                  style={{ transform: rtl ? "none" : "rotate(180deg)" }}
-                />
-                {t.back}
-              </button>
+              <h1 className="font-heading mb-5 text-2xl font-black">{t.settings}</h1>
+              <SettingsPage />
+            </div>
+          ) : tool && ActiveTool ? (
+            <div>
               <h1 className="font-heading mb-1 text-2xl font-black">{t.tools[tool].title}</h1>
               <p className="mb-5" style={{ color: "var(--dim)" }}>
                 {t.tools[tool].desc}
