@@ -1,0 +1,239 @@
+@import url('https://fonts.googleapis.com/css2?family=Cairo:wght@500;700;800;900&family=Tajawal:wght@400;500;700;800&display=swap');
+@import "tailwindcss";
+@import "tailwindcss-safe-area";
+
+@theme {
+  --text-xs: 12px;
+  --text-xs--line-height: 16px;
+  --text-sm: 14px;
+  --text-sm--line-height: 20px;
+  --text-base: 16px;
+  --text-base--line-height: 24px;
+  --text-lg: 18px;
+  --text-lg--line-height: 28px;
+  --text-xl: 20px;
+  --text-xl--line-height: 28px;
+  --text-2xl: 24px;
+  --text-2xl--line-height: 32px;
+  --text-3xl: 30px;
+  --text-3xl--line-height: 36px;
+  --text-4xl: 36px;
+  --text-4xl--line-height: 40px;
+  --text-5xl: 48px;
+  --text-5xl--line-height: 52px;
+  --font-heading: "Cairo", "Tajawal", system-ui, sans-serif;
+  --font-body: "Tajawal", system-ui, sans-serif;
+}
+
+:root {
+  --radius: 16px;
+}
+
+/* ---------- Theme: Light (warm paper studio) ---------- */
+[data-theme="light"] {
+  color-scheme: light;
+  --bg: #faf7f2;
+  --surface: #ffffff;
+  --surface-2: #f3ede3;
+  --text: #191817;
+  --dim: #6f6a61;
+  --border: #e7dfd2;
+  --accent: #0f766e;
+  --accent-2: #f0562f;
+  --accent-3: #e9a13b;
+  --on-accent: #ffffff;
+  --page-backdrop: #faf7f2;
+  --surface-blur: 0px;
+  --shadow: 0 10px 30px rgba(25, 24, 23, 0.08);
+}
+
+/* ---------- Theme: Dark ---------- */
+[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #101012;
+  --surface: #1b1b1f;
+  --surface-2: #26262c;
+  --text: #f4f2ee;
+  --dim: #a3a0a8;
+  --border: #33333a;
+  --accent: #2dd4bf;
+  --accent-2: #ff7a59;
+  --accent-3: #f5b84c;
+  --on-accent: #06231f;
+  --page-backdrop: #101012;
+  --surface-blur: 0px;
+  --shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
+}
+
+/* ---------- Theme: Ocean ---------- */
+[data-theme="ocean"] {
+  color-scheme: dark;
+  --bg: #06222e;
+  --surface: #0b3242;
+  --surface-2: #114255;
+  --text: #eefafd;
+  --dim: #9fc6d4;
+  --border: #1d5a73;
+  --accent: #22b8d8;
+  --accent-2: #ffb454;
+  --accent-3: #3ddc97;
+  --on-accent: #04222e;
+  --page-backdrop: #06222e;
+  --surface-blur: 0px;
+  --shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
+}
+
+/* ---------- Theme: Sunset ---------- */
+[data-theme="sunset"] {
+  color-scheme: light;
+  --bg: #fdf1ec;
+  --surface: #ffffff;
+  --surface-2: #fbe3da;
+  --text: #33191a;
+  --dim: #8a5f5c;
+  --border: #f3cfc2;
+  --accent: #d63d2f;
+  --accent-2: #e97e2f;
+  --accent-3: #b3541e;
+  --on-accent: #ffffff;
+  --page-backdrop: #fdf1ec;
+  --surface-blur: 0px;
+  --shadow: 0 10px 30px rgba(214, 61, 47, 0.12);
+}
+
+/* ---------- Theme: Violet ---------- */
+[data-theme="violet"] {
+  color-scheme: dark;
+  --bg: #1d1430;
+  --surface: #2a1d47;
+  --surface-2: #37265c;
+  --text: #f3efff;
+  --dim: #b3a6d9;
+  --border: #4b3780;
+  --accent: #a78bfa;
+  --accent-2: #f472b6;
+  --accent-3: #fbbf24;
+  --on-accent: #221244;
+  --page-backdrop: #1d1430;
+  --surface-blur: 0px;
+  --shadow: 0 10px 30px rgba(0, 0, 0, 0.4);
+}
+
+/* ---------- Theme: Glass (frosted, over a rich gradient backdrop) ---------- */
+[data-theme="glass"] {
+  color-scheme: dark;
+  --bg: transparent;
+  --surface: rgba(255, 255, 255, 0.13);
+  --surface-2: rgba(255, 255, 255, 0.2);
+  --text: #ffffff;
+  --dim: rgba(255, 255, 255, 0.72);
+  --border: rgba(255, 255, 255, 0.32);
+  --accent: #2dd4bf;
+  --accent-2: #ff8a5c;
+  --accent-3: #ffd166;
+  --on-accent: #06302a;
+  --page-backdrop: linear-gradient(150deg, #0b3b4f 0%, #0f766e 38%, #7c2d4e 78%, #f0562f 130%);
+  --surface-blur: 16px;
+  --shadow: 0 12px 34px rgba(0, 0, 0, 0.28);
+}
+
+body {
+  font-family: var(--font-body);
+}
+
+h1, h2, h3, .font-heading {
+  font-family: var(--font-heading);
+}
+
+.app-shell {
+  background: var(--page-backdrop);
+  color: var(--text);
+  min-height: 100vh;
+}
+
+.surface-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  backdrop-filter: blur(var(--surface-blur));
+  -webkit-backdrop-filter: blur(var(--surface-blur));
+}
+
+.surface-soft {
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  backdrop-filter: blur(var(--surface-blur));
+  -webkit-backdrop-filter: blur(var(--surface-blur));
+}
+
+.field {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  color: var(--text);
+  padding: 0.6rem 0.8rem;
+  width: 100%;
+  backdrop-filter: blur(var(--surface-blur));
+  -webkit-backdrop-filter: blur(var(--surface-blur));
+}
+.field:focus {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.btn-accent {
+  background: var(--accent);
+  color: var(--on-accent);
+  border-radius: 12px;
+  font-weight: 700;
+  padding: 0.65rem 1.1rem;
+  transition: transform 0.08s ease, opacity 0.15s ease;
+}
+.btn-accent:active { transform: scale(0.97); }
+.btn-accent:disabled { opacity: 0.45; }
+
+.btn-ghost {
+  background: var(--surface-2);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  font-weight: 600;
+  padding: 0.6rem 1rem;
+  backdrop-filter: blur(var(--surface-blur));
+  -webkit-backdrop-filter: blur(var(--surface-blur));
+}
+.btn-ghost:disabled { opacity: 0.45; }
+
+.chip {
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  color: var(--text);
+  border-radius: 999px;
+  padding: 0.4rem 0.9rem;
+  font-weight: 600;
+  backdrop-filter: blur(var(--surface-blur));
+  -webkit-backdrop-filter: blur(var(--surface-blur));
+}
+.chip[data-active="true"] {
+  background: var(--accent);
+  color: var(--on-accent);
+  border-color: transparent;
+}
+
+/* Phone tap targets: at least 36px tall. */
+@layer base {
+  button, [role="button"], select, summary, input:not([type="checkbox"], [type="radio"]) {
+    min-height: 2.25rem;
+  }
+}
+
+input[type="range"] {
+  accent-color: var(--accent);
+  width: 100%;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * { transition: none !important; animation: none !important; }
+}
