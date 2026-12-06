@@ -69,6 +69,11 @@ const ar = {
     before: "قبل",
     after: "بعد",
     saved: "اتحفظ",
+    saving: "جارٍ الحفظ…",
+    savedToDownloads: "اتحفظ بنجاح في مجلد التنزيلات (Downloads).",
+    saveFailed: "الحفظ فشل — جرّب تاني من زرار التنزيل.",
+    retry: "حاول تاني",
+    playbackFailed: "المشغّل مقدرش يشغّل الملف ده على الجهاز.",
   },
   convert: {
     pickFirst: "اختر ملف عشان نبدأ",
@@ -154,7 +159,7 @@ const ar = {
     semitones: "النغمات (سيميتون)",
     run: "طبّق ونزّل",
     working: "جارٍ التجهيز…",
-    previewNote: "تغيير الطبقة بيغيّر النغمة بس وبيحافظ على السرعة والمدة الأصلية. جرّب تسمع الأصل من المشغّل فوق، والناتج بينزل كملف WAV بعد التطبيق.",
+    previewNote: "تغيير الطبقة بيغيّر النغمة بس وبيحافظ على السرعة والمدة الأصلية. جرّب تسمع الأصل من المشغّل فوق، والناتج بينزل كملف MP3 بعد التطبيق.",
   },
   study: {
     subjects: "المواد",
@@ -237,6 +242,11 @@ const en: Dict = {
     before: "Before",
     after: "After",
     saved: "Saved",
+    saving: "Saving…",
+    savedToDownloads: "Saved successfully to your Downloads folder.",
+    saveFailed: "Saving failed — please try the download button again.",
+    retry: "Try again",
+    playbackFailed: "The player couldn't play this file on this device.",
   },
   convert: {
     pickFirst: "Pick a file to start",
@@ -322,7 +332,7 @@ const en: Dict = {
     semitones: "Shift (semitones)",
     run: "Apply & download",
     working: "Rendering…",
-    previewNote: "Pitch shifting changes the tone only and keeps the original tempo and duration. Preview the original with the player above; the result downloads as a WAV file after applying.",
+    previewNote: "Pitch shifting changes the tone only and keeps the original tempo and duration. Preview the original with the player above; the result downloads as an MP3 file after applying.",
   },
   study: {
     subjects: "Subjects",

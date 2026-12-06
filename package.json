@@ -10,6 +10,7 @@
     "build:client": "bun ./client/build.mjs"
   },
   "dependencies": {
+    "@breezystack/lamejs": "^1.2.7",
     "@hatch/space-sdk": "file:/opt/hatch/skills/spaces/ts-runtime/dist/space-sdk.tgz",
     "@tanstack/react-query": "5.100.10",
     "docx": "^9.16.2",

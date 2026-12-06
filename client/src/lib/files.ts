@@ -43,27 +43,56 @@ function blobToBase64(blob: Blob): Promise<string> {
 }
 
 interface AndroidBridge {
-  saveFile?: (base64Data: string, filename: string) => void;
+  saveFile?: (base64Data: string, filename: string) => boolean;
+  saveFileChunk?: (
+    base64Data: string,
+    filename: string,
+    first: boolean,
+    last: boolean,
+  ) => boolean;
 }
+
+const SAVE_CHUNK_BYTES = 256 * 1024;
 
 /**
  * Save a blob to the device. Inside the standalone Android app the WebView
- * exposes a native bridge (window.Android.saveFile) — blob-anchor downloads
- * don't work there, so hand the file over as base64. In a regular browser,
- * fall back to the anchor + object URL download.
+ * exposes a native bridge — blob-anchor downloads don't work there, so the
+ * file is handed over as base64. Large files go through saveFileChunk in
+ * ~256 KB slices (one giant base64 string silently failed on big WAV
+ * outputs); every bridge call reports success/failure, and a reported
+ * failure or a thrown bridge error rejects this promise so callers can
+ * show the user a real message instead of failing silently. In a regular
+ * browser, fall back to the anchor + object URL download.
  */
 export async function saveBlob(blob: Blob, filename: string): Promise<void> {
   const bridge = (window as unknown as { Android?: AndroidBridge }).Android;
+  if (bridge && typeof bridge.saveFileChunk === "function") {
+    const chunk = bridge.saveFileChunk.bind(bridge);
+    const total = Math.max(1, Math.ceil(blob.size / SAVE_CHUNK_BYTES));
+    for (let i = 0; i < total; i++) {
+      const slice = blob.slice(
+        i * SAVE_CHUNK_BYTES,
+        Math.min(blob.size, (i + 1) * SAVE_CHUNK_BYTES),
+      );
+      const base64 = await blobToBase64(slice);
+      const ok = chunk(base64, filename, i === 0, i === total - 1);
+      if (!ok) throw new Error("save failed");
+    }
+    return;
+  }
   if (bridge && typeof bridge.saveFile === "function") {
     const base64 = await blobToBase64(blob);
-    bridge.saveFile(base64, filename);
+    const ok = bridge.saveFile(base64, filename);
+    if (!ok) throw new Error("save failed");
     return;
   }
   downloadBlob(blob, filename);
 }
 
 export function downloadText(text: string, filename: string, mime = "text/plain;charset=utf-8") {
-  void saveBlob(new Blob([text], { type: mime }), filename);
+  void saveBlob(new Blob([text], { type: mime }), filename).catch(() => {
+    /* fire-and-forget helper; interactive saves surface failures in the UI */
+  });
 }
 
 export function formatBytes(n: number): string {
@@ -281,6 +310,41 @@ export function bufferToWav(buffer: AudioBuffer): Blob {
     }
   }
   return new Blob([ab], { type: "audio/wav" });
+}
+
+function floatToInt16(data: Float32Array): Int16Array {
+  const out = new Int16Array(data.length);
+  for (let i = 0; i < data.length; i++) {
+    const s = Math.max(-1, Math.min(1, data[i] ?? 0));
+    out[i] = s < 0 ? s * 0x8000 : s * 0x7fff;
+  }
+  return out;
+}
+
+/**
+ * Encode an AudioBuffer as MP3 (~128 kbps by default) with lamejs. MP3
+ * output is roughly 10x smaller than the equivalent WAV, which makes it
+ * play reliably in the WebView and transfer fast through the native
+ * save bridge.
+ */
+export async function bufferToMp3(buffer: AudioBuffer, kbps = 128): Promise<Blob> {
+  const { Mp3Encoder } = await import("@breezystack/lamejs");
+  const channels = Math.min(2, buffer.numberOfChannels);
+  const encoder = new Mp3Encoder(channels, buffer.sampleRate, kbps);
+  const left = floatToInt16(buffer.getChannelData(0));
+  const right =
+    channels > 1 ? floatToInt16(buffer.getChannelData(1)) : undefined;
+  const parts: BlobPart[] = [];
+  const BLOCK = 1152;
+  for (let i = 0; i < left.length; i += BLOCK) {
+    const l = left.subarray(i, i + BLOCK);
+    const r = right ? right.subarray(i, i + BLOCK) : undefined;
+    const encoded = r ? encoder.encodeBuffer(l, r) : encoder.encodeBuffer(l);
+    if (encoded.length > 0) parts.push(encoded as unknown as BlobPart);
+  }
+  const tail = encoder.flush();
+  if (tail.length > 0) parts.push(tail as unknown as BlobPart);
+  return new Blob(parts, { type: "audio/mpeg" });
 }
 
 /** Pick a MediaRecorder mime type that records video+audio as WebM. */

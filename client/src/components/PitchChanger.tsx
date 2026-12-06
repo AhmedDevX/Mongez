@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { SimpleFilter, SoundTouch, WebAudioBufferSource } from "soundtouchjs";
-import { FilePicker, ResultCard, ErrorNote, useApp, useObjectUrl } from "./ui";
-import { baseName, bufferToWav, decodeAudio } from "../lib/files";
+import { FilePicker, ResultCard, ErrorNote, PlaybackErrorNote, useApp, useObjectUrl } from "./ui";
+import { baseName, bufferToMp3, decodeAudio } from "../lib/files";
 
 /**
  * True pitch shift with SoundTouch: the signal is resampled and then
@@ -59,6 +59,7 @@ export function PitchChanger() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [result, setResult] = useState<Blob | null>(null);
+  const [previewError, setPreviewError] = useState(false);
   const url = useObjectUrl(file);
 
   const run = async () => {
@@ -72,7 +73,9 @@ export function PitchChanger() {
       // "working" state paints first.
       await new Promise((r) => setTimeout(r, 30));
       const shifted = pitchShift(buffer, semitones);
-      setResult(bufferToWav(shifted));
+      // MP3 output: ~10x smaller than WAV, plays reliably in the WebView
+      // and saves fast through the native bridge.
+      setResult(await bufferToMp3(shifted));
     } catch {
       setError(t.common.error);
     } finally {
@@ -92,9 +95,19 @@ export function PitchChanger() {
           setFile(f);
           setResult(null);
           setError("");
+          setPreviewError(false);
         }}
       />
-      {url ? <audio controls src={url} className="w-full" aria-label={t.pitch.pick} /> : null}
+      {url ? (
+        <audio
+          controls
+          src={url}
+          className="w-full"
+          aria-label={t.pitch.pick}
+          onError={() => setPreviewError(true)}
+        />
+      ) : null}
+      {previewError ? <PlaybackErrorNote /> : null}
       <div>
         <label htmlFor="semitones" className="mb-1 block font-bold">
           {t.pitch.semitones}: {semitones > 0 ? `+${semitones}` : semitones}
@@ -126,7 +139,7 @@ export function PitchChanger() {
         <ResultCard
           title={`${t.pitch.semitones}: ${semitones > 0 ? `+${semitones}` : semitones}`}
           blob={result}
-          filename={`${base}-pitch${semitones >= 0 ? "+" : ""}${semitones}.wav`}
+          filename={`${base}-pitch${semitones >= 0 ? "+" : ""}${semitones}.mp3`}
         />
       ) : null}
     </div>

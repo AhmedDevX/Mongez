@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { FileText, Sparkles } from "lucide-react";
-import { FilePicker, ErrorNote, TruncationNotice, useApp } from "./ui";
+import { FilePicker, ErrorNote, SaveNotice, TruncationNotice, useApp } from "./ui";
 import { baseName, extractText } from "../lib/files";
 import { generateDocument, type DocData } from "../lib/docgen";
 import { analyzeDocument, TEXT_LIMIT } from "../lib/localSummary";
@@ -20,6 +20,8 @@ export function Summarizer() {
   const [error, setError] = useState("");
   const [result, setResult] = useState<SummaryResult | null>(null);
   const [genBusy, setGenBusy] = useState("");
+  const [saveStatus, setSaveStatus] = useState<"idle" | "saving" | "saved" | "failed">("idle");
+  const [lastGen, setLastGen] = useState<{ format: SummaryFormat; summaryOnly: boolean } | null>(null);
 
   const onFile = async (f: File | null) => {
     setFile(f);
@@ -68,6 +70,8 @@ export function Summarizer() {
     const key = `${format}-${summaryOnly ? "s" : "f"}`;
     setGenBusy(key);
     setError("");
+    setSaveStatus("saving");
+    setLastGen({ format, summaryOnly });
     try {
       const base = file ? baseName(file.name) : "document";
       await generateDocument(
@@ -82,7 +86,11 @@ export function Summarizer() {
         lang,
         `${base}-${summaryOnly ? "summary" : "full"}`,
       );
+      setSaveStatus("saved");
     } catch {
+      // Generation or the save itself failed — say so visibly (the
+      // SaveNotice below offers a retry of the same format).
+      setSaveStatus("failed");
       setError(t.summarize.genFailed);
     } finally {
       setGenBusy("");
@@ -198,6 +206,16 @@ export function Summarizer() {
                 </button>
               ))}
             </div>
+            <SaveNotice
+              status={saveStatus}
+              onRetry={
+                saveStatus === "failed" && lastGen
+                  ? () => {
+                      void gen(lastGen.format, lastGen.summaryOnly);
+                    }
+                  : undefined
+              }
+            />
           </div>
         </div>
       ) : null}

@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { FilePicker, ResultCard, ErrorNote, useApp } from "./ui";
-import { baseName, bufferToWav, decodeAudio } from "../lib/files";
+import { baseName, bufferToMp3, decodeAudio } from "../lib/files";
 
 export function Separator() {
   const { t } = useApp();
@@ -47,8 +47,10 @@ export function Separator() {
         instData[i] = (l - r) * 0.7;
         vocData[i] = (l + r) * 0.5 - Math.abs(l - r) * 0.25;
       }
-      setInstrumental(bufferToWav(instBuf));
-      setVocals(bufferToWav(vocBuf));
+      // MP3 output: ~10x smaller than WAV, so it plays reliably in the
+      // WebView and saves fast through the native bridge.
+      setInstrumental(await bufferToMp3(instBuf));
+      setVocals(await bufferToMp3(vocBuf));
     } catch {
       setError(t.common.error);
     } finally {
@@ -79,10 +81,10 @@ export function Separator() {
       </button>
       <ErrorNote>{error}</ErrorNote>
       {instrumental ? (
-        <ResultCard title={t.separate.instrumental} blob={instrumental} filename={`${base}-instrumental.wav`} />
+        <ResultCard title={t.separate.instrumental} blob={instrumental} filename={`${base}-instrumental.mp3`} />
       ) : null}
       {vocals ? (
-        <ResultCard title={t.separate.vocals} blob={vocals} filename={`${base}-vocals.wav`} />
+        <ResultCard title={t.separate.vocals} blob={vocals} filename={`${base}-vocals.mp3`} />
       ) : null}
     </div>
   );

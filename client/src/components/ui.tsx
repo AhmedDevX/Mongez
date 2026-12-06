@@ -162,6 +162,69 @@ export function TruncationNotice() {
   );
 }
 
+/**
+ * Bilingual outcome of a save attempt: both languages are always rendered
+ * (like TruncationNotice) so the result is unmissable in either interface
+ * language. Failures get a retry button — a download never fails silently.
+ */
+export function SaveNotice({
+  status,
+  onRetry,
+}: {
+  status: "idle" | "saving" | "saved" | "failed";
+  onRetry?: () => void;
+}) {
+  if (status === "idle") return null;
+  if (status === "saving") {
+    return (
+      <p className="mt-3 text-sm font-semibold" style={{ color: "var(--dim)" }} role="status">
+        {STRINGS.ar.common.saving} · {STRINGS.en.common.saving}
+      </p>
+    );
+  }
+  if (status === "saved") {
+    return (
+      <div
+        className="mt-3 rounded-xl px-3 py-2 text-sm font-semibold"
+        style={{ background: "rgba(45,212,191,0.16)", color: "var(--text)" }}
+        role="status"
+      >
+        <p dir="rtl" lang="ar">{STRINGS.ar.common.savedToDownloads}</p>
+        <p dir="ltr" lang="en">{STRINGS.en.common.savedToDownloads}</p>
+      </div>
+    );
+  }
+  return (
+    <div
+      className="mt-3 rounded-xl px-3 py-2 text-sm font-semibold"
+      style={{ background: "rgba(214,61,47,0.14)", color: "var(--text)" }}
+      role="alert"
+    >
+      <p dir="rtl" lang="ar">{STRINGS.ar.common.saveFailed}</p>
+      <p dir="ltr" lang="en">{STRINGS.en.common.saveFailed}</p>
+      {onRetry ? (
+        <button type="button" className="btn-ghost mt-2" onClick={onRetry}>
+          {STRINGS.ar.common.retry} · {STRINGS.en.common.retry}
+        </button>
+      ) : null}
+    </div>
+  );
+}
+
+/** Bilingual message shown when a result player can't load/play its file. */
+export function PlaybackErrorNote() {
+  return (
+    <div
+      className="mt-3 rounded-xl px-3 py-2 text-sm font-semibold"
+      style={{ background: "rgba(214,61,47,0.14)", color: "var(--text)" }}
+      role="alert"
+    >
+      <p dir="rtl" lang="ar">{STRINGS.ar.common.playbackFailed}</p>
+      <p dir="ltr" lang="en">{STRINGS.en.common.playbackFailed}</p>
+    </div>
+  );
+}
+
 export function ResultCard({
   title,
   blob,
@@ -174,14 +237,29 @@ export function ResultCard({
   note?: string;
 }) {
   const { t } = useApp();
+  const [saveStatus, setSaveStatus] = useState<"idle" | "saving" | "saved" | "failed">("idle");
+  const [mediaError, setMediaError] = useState(false);
   // Memoize the File wrapper: creating a new File on every render would
   // revoke and recreate the object URL each time, which leaves media
-  // players stuck at 0:00 (the src keeps changing under them).
+  // players stuck at 0:00 (the src keeps changing under them). The URL is
+  // revoked only when the result itself changes or the card unmounts, so
+  // it stays stable for as long as the result is on screen.
   const file = useMemo(
     () => (blob instanceof File ? blob : new File([blob], filename)),
     [blob, filename],
   );
   const url = useObjectUrl(file);
+
+  const doSave = async () => {
+    setSaveStatus("saving");
+    try {
+      await saveBlob(blob, filename);
+      setSaveStatus("saved");
+    } catch {
+      setSaveStatus("failed");
+    }
+  };
+
   return (
     <div className="surface-card p-4">
       <p className="font-heading text-lg font-bold">{title}</p>
@@ -198,19 +276,45 @@ export function ResultCard({
           type="button"
           className="btn-accent"
           onClick={() => {
-            void saveBlob(blob, filename);
+            void doSave();
           }}
+          disabled={saveStatus === "saving"}
           aria-label={`${t.common.download} ${filename}`}
         >
           {t.common.download}
         </button>
         {blob.type.startsWith("audio/") && url ? (
-          <audio controls preload="metadata" src={url} className="max-w-full flex-1" aria-label={title} />
+          <audio
+            controls
+            preload="metadata"
+            src={url}
+            className="max-w-full flex-1"
+            aria-label={title}
+            onError={() => setMediaError(true)}
+          />
         ) : null}
         {blob.type.startsWith("video/") && url ? (
-          <video controls preload="metadata" src={url} className="w-full rounded-xl" aria-label={title} />
+          <video
+            controls
+            preload="metadata"
+            src={url}
+            className="w-full rounded-xl"
+            aria-label={title}
+            onError={() => setMediaError(true)}
+          />
         ) : null}
       </div>
+      {mediaError ? <PlaybackErrorNote /> : null}
+      <SaveNotice
+        status={saveStatus}
+        onRetry={
+          saveStatus === "failed"
+            ? () => {
+                void doSave();
+              }
+            : undefined
+        }
+      />
     </div>
   );
 }

@@ -27,13 +27,23 @@ public class MainActivity extends Activity {
     private ValueCallback<Uri[]> filePathCallback;
     private static final int FILE_CHOOSER_REQUEST = 1001;
 
-    /** Bridge used by the web app: window.Android.saveFile(base64, filename). */
+    /** Bridge used by the web app: window.Android.saveFile / saveFileChunk. */
     public class FileBridge {
-        @JavascriptInterface
-        public void saveFile(String base64, String filename) {
+        private File stagingFile() {
+            return new File(getCacheDir(), "mongez-staging.bin");
+        }
+
+        private void toast(final String msg) {
+            MainActivity.this.runOnUiThread(new Runnable() {
+                @Override public void run() {
+                    Toast.makeText(MainActivity.this, msg, Toast.LENGTH_LONG).show();
+                }
+            });
+        }
+
+        private boolean publishToDownloads(File src, String filename) {
             try {
-                byte[] data = Base64.decode(base64, Base64.DEFAULT);
-                String name = filename == null || filename.isEmpty() ? "mongez-file" : filename;
+                String name = (filename == null || filename.isEmpty()) ? "mongez-file" : filename;
                 if (Build.VERSION.SDK_INT >= 29) {
                     ContentValues values = new ContentValues();
                     values.put(MediaStore.Downloads.DISPLAY_NAME, name);
@@ -41,9 +51,14 @@ public class MainActivity extends Activity {
                     values.put(MediaStore.Downloads.IS_PENDING, 1);
                     ContentResolver resolver = getContentResolver();
                     Uri uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values);
-                    if (uri == null) throw new Exception("insert failed");
+                    if (uri == null) return false;
                     OutputStream out = resolver.openOutputStream(uri);
-                    out.write(data);
+                    if (out == null) return false;
+                    java.io.InputStream in = new java.io.FileInputStream(src);
+                    byte[] buf = new byte[65536];
+                    int r;
+                    while ((r = in.read(buf)) != -1) out.write(buf, 0, r);
+                    in.close();
                     out.close();
                     values.clear();
                     values.put(MediaStore.Downloads.IS_PENDING, 0);
@@ -53,22 +68,54 @@ public class MainActivity extends Activity {
                             Environment.DIRECTORY_DOWNLOADS);
                     if (dir != null && !dir.exists()) dir.mkdirs();
                     File file = new File(dir, name);
+                    java.io.InputStream in = new java.io.FileInputStream(src);
                     FileOutputStream out = new FileOutputStream(file);
-                    out.write(data);
+                    byte[] buf = new byte[65536];
+                    int r;
+                    while ((r = in.read(buf)) != -1) out.write(buf, 0, r);
+                    in.close();
                     out.close();
                 }
-                final String msg = "Saved to Downloads: " + name;
-                MainActivity.this.runOnUiThread(new Runnable() {
-                    @Override public void run() {
-                        Toast.makeText(MainActivity.this, msg, Toast.LENGTH_LONG).show();
-                    }
-                });
+                toast("Saved to Downloads: " + name);
+                return true;
             } catch (Exception e) {
-                MainActivity.this.runOnUiThread(new Runnable() {
-                    @Override public void run() {
-                        Toast.makeText(MainActivity.this, "Save failed", Toast.LENGTH_LONG).show();
-                    }
-                });
+                toast("Save failed");
+                return false;
+            }
+        }
+
+        @JavascriptInterface
+        public boolean saveFile(String base64, String filename) {
+            try {
+                File staging = stagingFile();
+                FileOutputStream out = new FileOutputStream(staging, false);
+                out.write(Base64.decode(base64, Base64.DEFAULT));
+                out.close();
+                boolean ok = publishToDownloads(staging, filename);
+                staging.delete();
+                return ok;
+            } catch (Exception e) {
+                toast("Save failed");
+                return false;
+            }
+        }
+
+        @JavascriptInterface
+        public boolean saveFileChunk(String base64, String filename, boolean first, boolean last) {
+            try {
+                File staging = stagingFile();
+                FileOutputStream out = new FileOutputStream(staging, !first);
+                out.write(Base64.decode(base64, Base64.DEFAULT));
+                out.close();
+                if (last) {
+                    boolean ok = publishToDownloads(staging, filename);
+                    staging.delete();
+                    return ok;
+                }
+                return true;
+            } catch (Exception e) {
+                toast("Save failed");
+                return false;
             }
         }
     }
