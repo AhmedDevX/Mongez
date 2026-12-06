@@ -1,6 +1,20 @@
 export type Lang = "ar" | "en";
 export type ThemeName = "light" | "dark" | "ocean" | "sunset" | "violet" | "glass";
 
+// The app icon keeps one shape (the M mark) and can be recolored with the
+// original orange design or any of the app themes' colors.
+export type IconStyle = "original" | ThemeName;
+
+export const ICON_STYLES: IconStyle[] = [
+  "original",
+  "light",
+  "dark",
+  "ocean",
+  "sunset",
+  "violet",
+  "glass",
+];
+
 export const THEMES: { id: ThemeName; swatch: string }[] = [
   { id: "light", swatch: "#0f766e" },
   { id: "dark", swatch: "#101012" },
@@ -17,6 +31,8 @@ const ar = {
   home: "الأدوات",
   language: "English",
   theme: "الثيم",
+  iconColor: "لون الأيقونة",
+  iconOriginal: "الأصلي",
   themeNames: {
     light: "فاتح",
     dark: "غامق",
@@ -157,6 +173,8 @@ const en: Dict = {
   home: "Tools",
   language: "العربية",
   theme: "Theme",
+  iconColor: "Icon color",
+  iconOriginal: "Original",
   themeNames: {
     light: "Light",
     dark: "Dark",

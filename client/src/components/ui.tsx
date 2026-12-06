@@ -7,7 +7,13 @@ useState,
 type ReactNode,
 } from "react";
 import { Upload } from "lucide-react";
-import { STRINGS, type Dict, type Lang, type ThemeName } from "../lib/i18n";
+import {
+  STRINGS,
+  type Dict,
+  type IconStyle,
+  type Lang,
+  type ThemeName,
+} from "../lib/i18n";
 import { formatBytes } from "../lib/files";
 
 export interface AppState {
@@ -15,6 +21,8 @@ export interface AppState {
   setLang: (l: Lang) => void;
   theme: ThemeName;
   setTheme: (t: ThemeName) => void;
+  iconStyle: IconStyle;
+  setIconStyle: (s: IconStyle) => void;
   t: Dict;
   rtl: boolean;
 }
@@ -24,6 +32,8 @@ export const AppCtx = createContext<AppState>({
   setLang: () => {},
   theme: "light",
   setTheme: () => {},
+  iconStyle: "original",
+  setIconStyle: () => {},
   t: STRINGS.ar,
   rtl: true,
 });

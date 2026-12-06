@@ -13,7 +13,15 @@ Scissors,
 } from "lucide-react";
 import { SafeAreaTopScrim } from "@hatch/space-sdk/client";
 import { AppCtx, useStoredState } from "./components/ui";
-import { STRINGS, THEMES, type Lang, type ThemeName } from "./lib/i18n";
+import { AppIcon } from "./components/AppIcon";
+import {
+  ICON_STYLES,
+  STRINGS,
+  THEMES,
+  type IconStyle,
+  type Lang,
+  type ThemeName,
+} from "./lib/i18n";
 import { Converter } from "./components/Converter";
 import { Summarizer } from "./components/Summarizer";
 import { LyricVideo } from "./components/LyricVideo";
@@ -62,8 +70,13 @@ function detectDeviceLang(): Lang {
 export function App() {
   const [lang, setLang] = useStoredState<Lang>("multi-tool-lang", detectDeviceLang());
   const [theme, setTheme] = useStoredState<ThemeName>("multi-tool-theme", "light");
+  const [iconStyle, setIconStyle] = useStoredState<IconStyle>(
+    "multi-tool-icon-style",
+    "original",
+  );
   const [tool, setTool] = useState<ToolId | null>(null);
   const [themeOpen, setThemeOpen] = useState(false);
+  const [iconOpen, setIconOpen] = useState(false);
 
   const t = STRINGS[lang];
   const rtl = lang === "ar";
@@ -74,9 +87,12 @@ export function App() {
   }, [lang, t]);
 
   const state = useMemo(
-    () => ({ lang, setLang, theme, setTheme, t, rtl }),
-    [lang, theme, t, rtl],
+    () => ({ lang, setLang, theme, setTheme, iconStyle, setIconStyle, t, rtl }),
+    [lang, theme, iconStyle, t, rtl],
   );
+
+  const iconStyleName = (s: IconStyle) =>
+    s === "original" ? t.iconOriginal : t.themeNames[s];
 
   const ActiveTool = tool ? TOOL_COMPONENTS[tool] : null;
 
@@ -84,12 +100,15 @@ export function App() {
     <AppCtx.Provider value={state}>
       <div className="app-shell" data-theme={theme} dir={rtl ? "rtl" : "ltr"} lang={lang}>
         <SafeAreaTopScrim backgroundColor="transparent" />
-        <header className="mx-auto flex w-full max-w-3xl items-center justify-between gap-2 px-4 pt-4">
-          <div className="min-w-0">
-            <p className="font-heading text-xl font-black leading-tight">{t.appName}</p>
-            <p className="text-sm leading-snug" style={{ color: "var(--dim)" }}>
-              {t.appTagline}
-            </p>
+        <header className="mx-auto flex w-full max-w-3xl flex-wrap items-center justify-between gap-x-2 gap-y-3 px-4 pt-4">
+          <div className="flex min-w-0 items-center gap-3">
+            <AppIcon variant={iconStyle} size={46} />
+            <div className="min-w-0">
+              <p className="font-heading text-xl font-black leading-tight">{t.appName}</p>
+              <p className="text-sm leading-snug" style={{ color: "var(--dim)" }}>
+                {t.appTagline}
+              </p>
+            </div>
           </div>
           <div className="flex shrink-0 items-center gap-2">
             <button
@@ -105,7 +124,54 @@ export function App() {
               <button
                 type="button"
                 className="chip flex items-center gap-1.5"
-                onClick={() => setThemeOpen((o) => !o)}
+                onClick={() => {
+                  setIconOpen((o) => !o);
+                  setThemeOpen(false);
+                }}
+                aria-label={t.iconColor}
+                aria-expanded={iconOpen}
+              >
+                <AppIcon variant={iconStyle} size={18} />
+                {t.iconColor}
+              </button>
+              {iconOpen ? (
+                <div className="surface-card absolute end-0 top-full z-20 mt-2 w-60 p-2">
+                  <div className="grid grid-cols-4 gap-1.5">
+                    {ICON_STYLES.map((s) => (
+                      <button
+                        key={s}
+                        type="button"
+                        className="flex flex-col items-center gap-1 rounded-xl px-1 py-2"
+                        style={
+                          iconStyle === s
+                            ? { background: "var(--surface-2)" }
+                            : undefined
+                        }
+                        onClick={() => {
+                          setIconStyle(s);
+                          setIconOpen(false);
+                        }}
+                        aria-label={`${t.iconColor}: ${iconStyleName(s)}`}
+                        aria-pressed={iconStyle === s}
+                      >
+                        <AppIcon variant={s} size={38} />
+                        <span className="text-xs font-semibold leading-tight">
+                          {iconStyleName(s)}
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              ) : null}
+            </div>
+            <div className="relative">
+              <button
+                type="button"
+                className="chip flex items-center gap-1.5"
+                onClick={() => {
+                  setThemeOpen((o) => !o);
+                  setIconOpen(false);
+                }}
                 aria-label={t.theme}
                 aria-expanded={themeOpen}
               >
