@@ -140,6 +140,28 @@ export function ErrorNote({ children }: { children: ReactNode }) {
   );
 }
 
+/**
+ * Bilingual notice shown whenever extracted document text was cut at the
+ * 60,000-character cap: both languages are always rendered so the warning
+ * is unmissable whichever interface language is active.
+ */
+export function TruncationNotice() {
+  return (
+    <div
+      className="rounded-xl px-3 py-2 text-sm font-semibold"
+      style={{ background: "rgba(233,161,59,0.18)", color: "var(--text)" }}
+      role="alert"
+    >
+      <p dir="rtl" lang="ar">
+        {STRINGS.ar.summarize.truncatedNotice}
+      </p>
+      <p dir="ltr" lang="en">
+        {STRINGS.en.summarize.truncatedNotice}
+      </p>
+    </div>
+  );
+}
+
 export function ResultCard({
   title,
   blob,

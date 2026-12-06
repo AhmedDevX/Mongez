@@ -33,6 +33,10 @@ export function LyricVideo() {
   const [currentLine, setCurrentLine] = useState(0);
   const [error, setError] = useState("");
   const [result, setResult] = useState<Blob | null>(null);
+  // Per-line start times in seconds, by line index. A null entry means
+  // "not synced yet" — that line falls back to the equal-split default.
+  const [lineStarts, setLineStarts] = useState<(number | null)[]>([]);
+  const [duration, setDuration] = useState(0);
 
   const songUrl = useObjectUrl(song);
   const videoUrl = useObjectUrl(bgVideo);
@@ -63,10 +67,54 @@ export function LyricVideo() {
     };
   }, [imageUrl]);
 
-  const lineAt = (time: number, duration: number): number => {
-    if (!lines.length || !duration || !Number.isFinite(duration)) return 0;
-    return Math.min(lines.length - 1, Math.floor((time / duration) * lines.length));
+  // Effective start of a line: the user's synced/edited time when there
+  // is one, otherwise the equal-split default across the song duration.
+  const startOf = (i: number, dur: number): number => {
+    const v = lineStarts[i];
+    if (typeof v === "number" && Number.isFinite(v)) return v;
+    return dur > 0 && lines.length ? (i * dur) / lines.length : 0;
   };
+
+  // The line shown at a moment is the one with the greatest start time
+  // that is not after that moment.
+  const lineAt = (time: number, dur: number): number => {
+    let idx = 0;
+    let best = -Infinity;
+    for (let i = 0; i < lines.length; i++) {
+      const s = startOf(i, dur);
+      if (s <= time && s >= best) {
+        best = s;
+        idx = i;
+      }
+    }
+    return idx;
+  };
+
+  // First line without a synced start — the one the tap button stamps.
+  const nextTap = lines.findIndex((_, i) => typeof lineStarts[i] !== "number");
+  const allSynced = lines.length > 0 && nextTap === -1;
+
+  const tapLineStart = () => {
+    const audio = audioRef.current;
+    if (!audio || nextTap < 0) return;
+    const at = Math.round(Math.max(0, audio.currentTime) * 10) / 10;
+    setLineStarts((prev) => {
+      const next = [...prev];
+      next[nextTap] = at;
+      return next;
+    });
+  };
+
+  const setLineStart = (i: number, value: number) => {
+    if (!Number.isFinite(value)) return;
+    setLineStarts((prev) => {
+      const next = [...prev];
+      next[i] = Math.max(0, Math.round(value * 10) / 10);
+      return next;
+    });
+  };
+
+  const resetTiming = () => setLineStarts([]);
 
   const drawFrame = () => {
     const canvas = canvasRef.current;
@@ -130,7 +178,7 @@ export function LyricVideo() {
     rafRef.current = requestAnimationFrame(loop);
     return () => cancelAnimationFrame(rafRef.current);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [bgVideo, bgImage, lines.length, lyrics, fontSize, color, song]);
+  }, [bgVideo, bgImage, lines.length, lyrics, fontSize, color, song, lineStarts]);
 
   // Size the canvas from the background media.
   useEffect(() => {
@@ -240,7 +288,17 @@ export function LyricVideo() {
 
   return (
     <div className="flex flex-col gap-4">
-      <FilePicker label={t.lyrics.song} accept="audio/*" file={song} onFile={setSong} />
+      <FilePicker
+        label={t.lyrics.song}
+        accept="audio/*"
+        file={song}
+        onFile={(f) => {
+          setSong(f);
+          setLineStarts([]);
+          setDuration(0);
+          setResult(null);
+        }}
+      />
       <FilePicker
         label={t.lyrics.bgVideo}
         accept="video/*"
@@ -280,6 +338,60 @@ export function LyricVideo() {
           dir={rtl ? "rtl" : "ltr"}
         />
       </div>
+
+      {lines.length ? (
+        <section className="surface-card p-4">
+          <h2 className="font-heading text-lg font-extrabold">{t.lyrics.timingTitle}</h2>
+          <p className="mt-1 text-sm leading-6" style={{ color: "var(--dim)" }}>
+            {t.lyrics.timingHint}
+          </p>
+          <div className="mt-3 flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              className="btn-accent"
+              onClick={tapLineStart}
+              disabled={!song || allSynced}
+              aria-label={t.lyrics.tapLine}
+            >
+              {t.lyrics.tapLine}
+            </button>
+            <button type="button" className="btn-ghost" onClick={resetTiming}>
+              {t.lyrics.resetTiming}
+            </button>
+          </div>
+          <p className="mt-2 text-sm font-semibold" aria-live="polite">
+            {allSynced
+              ? t.lyrics.allSynced
+              : `${t.lyrics.nextLine}: ${nextTap + 1} / ${lines.length} — ${lines[nextTap] ?? ""}`}
+          </p>
+          <div className="mt-3 flex flex-col gap-2">
+            {lines.map((line, i) => (
+              <div key={i} className="flex items-center gap-2">
+                <span
+                  className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-bold"
+                  style={{ background: "var(--surface-2)", color: "var(--dim)" }}
+                >
+                  {i + 1}
+                </span>
+                <span className="min-w-0 flex-1 truncate text-sm font-semibold">{line}</span>
+                <label className="sr-only" htmlFor={`line-start-${i}`}>
+                  {`${t.lyrics.startAt} — ${line}`}
+                </label>
+                <input
+                  id={`line-start-${i}`}
+                  type="number"
+                  className="field w-24 shrink-0"
+                  min={0}
+                  step={0.1}
+                  value={Number(startOf(i, duration).toFixed(1))}
+                  onChange={(e) => setLineStart(i, parseFloat(e.target.value))}
+                  aria-label={`${t.lyrics.startAt} — ${line}`}
+                />
+              </div>
+            ))}
+          </div>
+        </section>
+      ) : null}
       <div className="grid grid-cols-2 gap-3">
         <div>
           <label htmlFor="lyric-font-size" className="mb-1 block font-bold">
@@ -338,7 +450,17 @@ export function LyricVideo() {
 
       {/* Hidden media elements driving the canvas */}
       {songUrl ? (
-        <audio ref={audioRef} src={songUrl} onEnded={onAudioEnded} className="hidden" preload="auto" />
+        <audio
+          ref={audioRef}
+          src={songUrl}
+          onEnded={onAudioEnded}
+          onLoadedMetadata={() => {
+            const d = audioRef.current?.duration;
+            if (d && Number.isFinite(d)) setDuration(d);
+          }}
+          className="hidden"
+          preload="auto"
+        />
       ) : null}
       {videoUrl ? (
         <video

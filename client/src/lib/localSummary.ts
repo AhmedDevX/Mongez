@@ -6,6 +6,11 @@
 
 import type { DocData } from "./docgen";
 
+/** Hard cap on how much extracted text the on-device analysis reads.
+ *  Anything beyond it is reported via DocData.truncated so the UI can
+ *  warn the user instead of silently dropping the rest. */
+export const TEXT_LIMIT = 60000;
+
 const PAGE_ARTIFACT = /^(صفحة|page)\s*\d+$/i;
 
 /** Tidy extracted text: normalize whitespace, drop page-number artifacts
@@ -86,34 +91,59 @@ function groupSections(blocks: string[], lang: "ar" | "en"): RawSection[] {
   return sections.filter((s) => s.lines.length > 0 || sections.length <= 1);
 }
 
-/** Extractive summary: score the document's own sentences by word
- *  frequency and position, keep the best ones in original order. */
-function summarizeExtractive(cleaned: string): string {
+function tokenize(text: string): string[] {
+  return text
+    .toLowerCase()
+    .split(/[^\p{L}\p{N}]+/u)
+    .filter((w) => w.length > 2);
+}
+
+/** Extractive summary: score the document's own sentences by combining
+ *  (1) word frequency — sentences using the document's most repeated
+ *  content words, (2) position — earlier sentences usually state the
+ *  topic, with an extra lead bonus for the opening lines, and (3) overlap
+ *  with the document title and headings — sentences sharing vocabulary
+ *  with them usually carry the main points. The best sentences are kept
+ *  in their original order. */
+function summarizeExtractive(cleaned: string, title: string, headings: string[]): string {
   const sentences = splitSentences(cleaned).filter(
     (s) => s.length >= 25 && s.length <= 320,
   );
   if (sentences.length < 3) return truncate(cleaned.replace(/\s+/g, " "), 900);
   const freq = new Map<string, number>();
   for (const s of sentences) {
-    for (const w of s.toLowerCase().split(/[^\p{L}\p{N}]+/u)) {
-      if (w.length > 2) freq.set(w, (freq.get(w) ?? 0) + 1);
+    for (const w of tokenize(s)) {
+      freq.set(w, (freq.get(w) ?? 0) + 1);
     }
   }
+  const keyWords = new Set<string>([...tokenize(title), ...headings.flatMap(tokenize)]);
   const scored = sentences.map((s, i) => {
-    const words = s.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter((w) => w.length > 2);
+    const words = tokenize(s);
     const raw = words.reduce((sum, w) => sum + (freq.get(w) ?? 0), 0);
     const density = words.length ? raw / Math.sqrt(words.length) : 0;
-    const positionBonus = (sentences.length - i) / sentences.length;
-    return { s, score: density + positionBonus * 2 };
+    const hits = words.filter((w) => keyWords.has(w)).length;
+    const overlap = words.length ? hits / words.length : 0;
+    const positionBonus = ((sentences.length - i) / sentences.length) * 2;
+    const leadBonus = i === 0 ? 1.5 : i === 1 ? 0.75 : 0;
+    const score = density * (1 + overlap * 1.5) + positionBonus + overlap * 3 + leadBonus;
+    return { s, score };
   });
-  const picked = [...scored]
-    .sort((a, b) => b.score - a.score)
-    .slice(0, 6)
-    .sort((a, b) => sentences.indexOf(a.s) - sentences.indexOf(b.s));
+  const ranked = [...scored].sort((a, b) => b.score - a.score);
+  const chosen: string[] = [];
+  for (const cand of ranked) {
+    if (chosen.length >= 6) break;
+    // Skip near-duplicates of an already chosen sentence.
+    const norm = cand.s.replace(/\s+/g, " ");
+    if (chosen.some((c) => c === norm || c.includes(norm) || norm.includes(c))) continue;
+    chosen.push(norm);
+  }
+  const picked = chosen.sort(
+    (a, b) => sentences.indexOf(a) - sentences.indexOf(b),
+  );
   let out = "";
   for (const p of picked) {
-    if (out.length + p.s.length > 1600) break;
-    out = out ? `${out} ${p.s}` : p.s;
+    if (out.length + p.length > 1600) break;
+    out = out ? `${out} ${p}` : p;
   }
   return out || truncate(cleaned.replace(/\s+/g, " "), 900);
 }
@@ -124,7 +154,8 @@ export function analyzeDocument(
   lang: "ar" | "en",
   sourceName?: string,
 ): DocData {
-  const cleaned = cleanDocumentText(rawText);
+  const truncated = rawText.length > TEXT_LIMIT;
+  const cleaned = cleanDocumentText(truncated ? rawText.slice(0, TEXT_LIMIT) : rawText);
   const blocks = cleaned.split(/\n+/).map((s) => s.trim()).filter(Boolean);
 
   // Title: the first short heading-like line, else the file name.
@@ -139,7 +170,9 @@ export function analyzeDocument(
   if (!title) title = truncate(splitSentences(cleaned)[0] ?? "", 60);
   if (!title) title = lang === "ar" ? "مستند" : "Document";
 
-  const summary = summarizeExtractive(cleaned);
+  // Heading lines feed both the summary's keyword set and the outline.
+  const headings = blocks.filter((b, i) => isHeadingLine(b, blocks[i + 1]));
+  const summary = summarizeExtractive(cleaned, title, headings);
 
   let rawSections = groupSections(blocks, lang);
   // If everything landed in one section but the text is long, chunk the
@@ -178,5 +211,5 @@ export function analyzeDocument(
     };
   });
 
-  return { title, summary, cleaned, sections };
+  return { title, summary, cleaned, sections, truncated };
 }

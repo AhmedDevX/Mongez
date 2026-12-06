@@ -97,6 +97,10 @@ const ar = {
     genSummaryOnly: "الملخص بس",
     needText: "لازم تختار ملف أو تلصق نص الأول.",
     extractFailed: "معرفتش أقرا الملف ده. جرّب صيغة تانية أو الصق النص.",
+    truncatedNotice:
+      "تنبيه: النص أطول من الحد الأقصى (60,000 حرف)، فتم استخدام أول 60,000 حرف فقط وتجاهل الباقي.",
+    methodNote:
+      "التلخيص بيتم بالكامل على جهازك بطريقة ذكية قائمة على قواعد (تقييم جمل النص نفسه حسب أهميتها) — مش ذكاء اصطناعي سحابي، والملخص مكوّن من جمل النص الأصلي.",
     formats: { pptx: "PowerPoint", pdf: "PDF", docx: "Word", txt: "نص TXT", md: "Markdown", html: "HTML" },
   },
   lyrics: {
@@ -113,7 +117,15 @@ const ar = {
     preview: "معاينة مباشرة",
     needAll: "لازم تختار الأغنية والخلفية وتكتب الكلمات الأول.",
     lineNow: "السطر الحالي",
-    hint: "السطور بتتوزع بالتساوي على مدة الأغنية وبتظهر في نص الشاشة زي فيديوهات الكلمات.",
+    hint: "السطور بتتوزع بالتساوي على مدة الأغنية كبداية، وتقدر تظبط توقيت كل سطر بنفسك أو بالمزامنة باللمس من قسم التوقيت تحت.",
+    timingTitle: "توقيت السطور",
+    timingHint:
+      "شغّل الأغنية من زرار المعاينة، ودوس «سجّل بداية السطر» أول ما يبدأ كل سطر عشان يتسجّل وقته. وتقدر كمان تعدّل وقت بداية أي سطر بنفسك من الخانات اللي تحت (بالثواني).",
+    tapLine: "سجّل بداية السطر",
+    nextLine: "السطر الجاي",
+    startAt: "يبدأ عند (ثانية)",
+    resetTiming: "إعادة التوزيع بالتساوي",
+    allSynced: "كل السطور اتزامنت",
   },
   compress: {
     pick: "اختر فيديو",
@@ -142,7 +154,7 @@ const ar = {
     semitones: "النغمات (سيميتون)",
     run: "طبّق ونزّل",
     working: "جارٍ التجهيز…",
-    previewNote: "جرّب تسمع الأصل من المشغّل فوق، والناتج بينزل كملف WAV بعد التطبيق.",
+    previewNote: "تغيير الطبقة بيغيّر النغمة بس وبيحافظ على السرعة والمدة الأصلية. جرّب تسمع الأصل من المشغّل فوق، والناتج بينزل كملف WAV بعد التطبيق.",
   },
   study: {
     subjects: "المواد",
@@ -253,6 +265,10 @@ const en: Dict = {
     genSummaryOnly: "Summary only",
     needText: "Pick a file or paste some text first.",
     extractFailed: "Couldn't read that file. Try another format or paste the text.",
+    truncatedNotice:
+      "Note: the text is longer than the 60,000-character limit, so only the first 60,000 characters were used and the rest was ignored.",
+    methodNote:
+      "Summarization runs entirely on your device with a smart rule-based method (scoring the document's own sentences by importance) — not cloud AI, and the summary is built from the document's own sentences.",
     formats: { pptx: "PowerPoint", pdf: "PDF", docx: "Word", txt: "Text TXT", md: "Markdown", html: "HTML" },
   },
   lyrics: {
@@ -269,7 +285,15 @@ const en: Dict = {
     preview: "Live preview",
     needAll: "Pick the song and a background, and write the lyrics first.",
     lineNow: "Current line",
-    hint: "Lines are spread evenly across the song and appear centered on screen, like classic lyric videos.",
+    hint: "Lines start out spread evenly across the song; you can fine-tune each line's timing yourself or by tap-syncing in the timing section below.",
+    timingTitle: "Line timing",
+    timingHint:
+      "Play the song with the preview button, then tap “Mark line start” the moment each line begins to record its time. You can also edit any line's start time yourself in the fields below (in seconds).",
+    tapLine: "Mark line start",
+    nextLine: "Next line",
+    startAt: "Starts at (sec)",
+    resetTiming: "Reset to equal split",
+    allSynced: "All lines synced",
   },
   compress: {
     pick: "Pick a video",
@@ -298,7 +322,7 @@ const en: Dict = {
     semitones: "Shift (semitones)",
     run: "Apply & download",
     working: "Rendering…",
-    previewNote: "Preview the original with the player above; the result downloads as a WAV file after applying.",
+    previewNote: "Pitch shifting changes the tone only and keeps the original tempo and duration. Preview the original with the player above; the result downloads as a WAV file after applying.",
   },
   study: {
     subjects: "Subjects",

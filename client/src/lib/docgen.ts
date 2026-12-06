@@ -10,6 +10,9 @@ export interface DocData {
   summary: string;
   cleaned: string;
   sections: { heading: string; bullets: string[] }[];
+  /** True when the source text exceeded the on-device analysis cap and
+   *  only its first part was used (see TEXT_LIMIT in lib/localSummary). */
+  truncated?: boolean;
 }
 
 export type GenFormat = "pptx" | "pdf" | "docx" | "txt" | "md" | "html" | "xlsx";

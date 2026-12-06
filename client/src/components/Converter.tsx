@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { FilePicker, ResultCard, ErrorNote, useApp } from "./ui";
+import { FilePicker, ResultCard, ErrorNote, TruncationNotice, useApp } from "./ui";
 import {
 baseName,
 bufferToWav,
@@ -139,6 +139,7 @@ export function Converter() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [result, setResult] = useState<{ blob: Blob; name: string } | null>(null);
+  const [docTruncated, setDocTruncated] = useState(false);
 
   const kind = file ? detectKind(file) : "unknown";
   const targets = useMemo(
@@ -152,6 +153,7 @@ export function Converter() {
     setBusy(true);
     setError("");
     setResult(null);
+    setDocTruncated(false);
     try {
       const base = baseName(file.name);
       const ext = extOf(file.name);
@@ -174,6 +176,7 @@ export function Converter() {
             return;
           }
           const data = analyzeDocument(text, lang, file.name);
+          setDocTruncated(Boolean(data.truncated));
           const blob = await buildDocumentBlob(activeTarget, data, false, lang);
           setResult({ blob, name: `${base}.${activeTarget}` });
         } else if (activeTarget === "csv" && (ext === "xlsx" || ext === "xls")) {
@@ -242,6 +245,7 @@ export function Converter() {
           setFile(f);
           setResult(null);
           setError("");
+          setDocTruncated(false);
         }}
       />
       {!file ? <p style={{ color: "var(--dim)" }}>{t.convert.pickFirst}</p> : null}
@@ -276,6 +280,7 @@ export function Converter() {
         </>
       ) : null}
       <ErrorNote>{error}</ErrorNote>
+      {docTruncated ? <TruncationNotice /> : null}
       {result ? (
         <ResultCard title={t.convert.done} blob={result.blob} filename={result.name} />
       ) : null}

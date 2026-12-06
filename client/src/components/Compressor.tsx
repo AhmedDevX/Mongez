@@ -21,6 +21,7 @@ export function Compressor() {
   const [progress, setProgress] = useState(0);
   const progressRef = useRef(0);
   const recorderRef = useRef<MediaRecorder | null>(null);
+  const audioCtxRef = useRef<AudioContext | null>(null);
   const url = useObjectUrl(file);
 
   const reportProgress = (video: HTMLVideoElement) => {
@@ -32,8 +33,20 @@ export function Compressor() {
     }
   };
 
+  const closeAudioCtx = () => {
+    const actx = audioCtxRef.current;
+    audioCtxRef.current = null;
+    if (actx && actx.state !== "closed") {
+      void actx.close().catch(() => {});
+    }
+  };
+
   const stop = () => {
-    recorderRef.current?.stop();
+    // Stopping the recorder resolves the run's `finished` promise, and
+    // the run's finally block then closes the AudioContext.
+    if (recorderRef.current && recorderRef.current.state !== "inactive") {
+      recorderRef.current.stop();
+    }
   };
 
   const run = async () => {
@@ -46,7 +59,11 @@ export function Compressor() {
     try {
       const video = document.createElement("video");
       video.src = url;
+      // Silent playback during compression: volume 0 (NOT muted — muting
+      // would also silence the audio track that captureStream /
+      // MediaElementSource feeds into the recording).
       video.muted = false;
+      video.volume = 0;
       video.playsInline = true;
       await new Promise<void>((resolve, reject) => {
         video.onloadedmetadata = () => resolve();
@@ -63,16 +80,18 @@ export function Compressor() {
 
       const canvasStream = canvas.captureStream(30);
       const tracks: MediaStreamTrack[] = [...canvasStream.getVideoTracks()];
-      // Route the video element's audio into the recording.
+      // Route the video element's audio into the recording. The source is
+      // deliberately NOT connected to actx.destination: nothing should be
+      // audible from the speaker while compressing.
       try {
         const AC: typeof AudioContext =
           window.AudioContext ??
           (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
         const actx = new AC();
+        audioCtxRef.current = actx;
         const src = actx.createMediaElementSource(video);
         const dest = actx.createMediaStreamDestination();
         src.connect(dest);
-        src.connect(actx.destination);
         tracks.push(...dest.stream.getAudioTracks());
       } catch {
         /* audio routing unsupported — video-only output */
@@ -115,6 +134,7 @@ export function Compressor() {
     } finally {
       setBusy(false);
       recorderRef.current = null;
+      closeAudioCtx();
     }
   };
 

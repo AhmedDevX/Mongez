@@ -1,9 +1,9 @@
 import { useState } from "react";
 import { FileText, Sparkles } from "lucide-react";
-import { FilePicker, ErrorNote, useApp } from "./ui";
+import { FilePicker, ErrorNote, TruncationNotice, useApp } from "./ui";
 import { baseName, extractText } from "../lib/files";
 import { generateDocument, type DocData } from "../lib/docgen";
-import { analyzeDocument } from "../lib/localSummary";
+import { analyzeDocument, TEXT_LIMIT } from "../lib/localSummary";
 
 type SummaryResult = DocData;
 
@@ -54,7 +54,7 @@ export function Summarizer() {
     // Let the "working" state paint before the (synchronous) analysis.
     setTimeout(() => {
       try {
-        setResult(analyzeDocument(text.slice(0, 60000), lang, file?.name));
+        setResult(analyzeDocument(text, lang, file?.name));
       } catch {
         setError(t.summarize.localFailed);
       } finally {
@@ -105,6 +105,7 @@ export function Summarizer() {
           {t.summarize.fileLoaded} · {charCount.toLocaleString()} {t.summarize.chars}
         </p>
       ) : null}
+      {charCount > TEXT_LIMIT ? <TruncationNotice /> : null}
       <textarea
         className="field min-h-28"
         placeholder={t.summarize.pastePlaceholder}
@@ -124,6 +125,9 @@ export function Summarizer() {
         <Sparkles size={18} />
         {working ? t.summarize.working : t.summarize.summarizeBtn}
       </button>
+      <p className="text-sm leading-6" style={{ color: "var(--dim)" }}>
+        {t.summarize.methodNote}
+      </p>
       <ErrorNote>{error}</ErrorNote>
 
       {result ? (

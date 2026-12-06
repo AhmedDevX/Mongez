@@ -1,6 +1,56 @@
 import { useState } from "react";
+import { SimpleFilter, SoundTouch, WebAudioBufferSource } from "soundtouchjs";
 import { FilePicker, ResultCard, ErrorNote, useApp, useObjectUrl } from "./ui";
 import { baseName, bufferToWav, decodeAudio } from "../lib/files";
+
+/**
+ * True pitch shift with SoundTouch: the signal is resampled and then
+ * time-stretched back by the inverse factor, so the pitch changes while
+ * tempo and duration stay the original. A second of silence is appended
+ * to the input first so the stretcher flushes the real ending out (the
+ * JS port has no flush()); the assembled output is then trimmed to
+ * exactly the input length, so the output duration matches the input.
+ */
+function pitchShift(buffer: AudioBuffer, semitones: number): AudioBuffer {
+  if (semitones === 0) return buffer;
+  const Ctor: typeof OfflineAudioContext =
+    window.OfflineAudioContext ??
+    (window as unknown as { webkitOfflineAudioContext: typeof OfflineAudioContext })
+      .webkitOfflineAudioContext;
+  const ctx = new Ctor(2, 1, buffer.sampleRate);
+  const pad = buffer.sampleRate; // 1s of silence to flush the tail
+  const padded = ctx.createBuffer(2, buffer.length + pad, buffer.sampleRate);
+  for (let c = 0; c < 2; c++) {
+    const src = buffer.getChannelData(Math.min(c, buffer.numberOfChannels - 1));
+    padded.getChannelData(c).set(src);
+  }
+  const st = new SoundTouch();
+  st.pitchSemitones = semitones;
+  const filter = new SimpleFilter(new WebAudioBufferSource(padded), st);
+  const BLOCK = 4096;
+  const chunk = new Float32Array(BLOCK * 2);
+  const pieces: Float32Array[] = [];
+  let extracted = 0;
+  for (;;) {
+    const got = filter.extract(chunk, BLOCK);
+    if (got <= 0) break;
+    pieces.push(chunk.slice(0, got * 2));
+    extracted += got;
+    if (extracted > padded.length * 2) break; // safety net, never expected
+  }
+  const out = ctx.createBuffer(2, buffer.length, buffer.sampleRate);
+  const left = out.getChannelData(0);
+  const right = out.getChannelData(1);
+  let pos = 0;
+  for (const piece of pieces) {
+    for (let i = 0; i + 1 < piece.length && pos < buffer.length; i += 2, pos++) {
+      left[pos] = piece[i] ?? 0;
+      right[pos] = piece[i + 1] ?? 0;
+    }
+    if (pos >= buffer.length) break;
+  }
+  return out;
+}
 
 export function PitchChanger() {
   const { t } = useApp();
@@ -18,20 +68,11 @@ export function PitchChanger() {
     setResult(null);
     try {
       const buffer = await decodeAudio(file);
-      const rate = Math.pow(2, semitones / 12);
-      const newLength = Math.max(1, Math.floor(buffer.length / rate));
-      const Ctor: typeof OfflineAudioContext =
-        window.OfflineAudioContext ??
-        (window as unknown as { webkitOfflineAudioContext: typeof OfflineAudioContext })
-          .webkitOfflineAudioContext;
-      const offline = new Ctor(buffer.numberOfChannels, newLength, buffer.sampleRate);
-      const src = offline.createBufferSource();
-      src.buffer = buffer;
-      src.playbackRate.value = rate;
-      src.connect(offline.destination);
-      src.start();
-      const rendered = await offline.startRendering();
-      setResult(bufferToWav(rendered));
+      // SoundTouch processing is synchronous CPU work; yield once so the
+      // "working" state paints first.
+      await new Promise((r) => setTimeout(r, 30));
+      const shifted = pitchShift(buffer, semitones);
+      setResult(bufferToWav(shifted));
     } catch {
       setError(t.common.error);
     } finally {
